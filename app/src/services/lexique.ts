@@ -21,7 +21,8 @@
  *  - les corrections dont le nombre de mots change, ou dont trop de mots changent :
  *    ce n'est plus une phrase corrigée, c'est une phrase réécrite ;
  *  - les mots d'un seul caractère, trop fréquents pour qu'une substitution soit sûre ;
- *  - une majuscule posée sur le **premier** mot du texte. Le moteur rend tout en
+ *  - la ponctuation collée à un mot : elle appartient à la phrase, pas au mot ;
+ *  - une majuscule posée sur le **premier** mot d'une phrase. Le moteur rend tout en
  *    minuscules ; quelqu'un qui commence par remettre une majuscule de phrase
  *    apprendrait « voir » → « Voir », et le mot ressortirait capitalisé au milieu
  *    des phrases suivantes. Ailleurs qu'au premier mot, la même correction est au
@@ -54,6 +55,11 @@ export function plier(mot: string): string {
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
+/** Le mot sans la ponctuation qui le touche. */
+function nu(mot: string): string {
+  return mot.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+}
+
 /** Découpe en mots, en gardant leur graphie. */
 function mots(texte: string): string[] {
   return texte.split(/\s+/).filter((m) => m !== '');
@@ -77,15 +83,16 @@ export function apprendre(avant: string, apres: string): Correction[] {
   let changes = 0;
 
   for (const [rang, motAvant] of a.entries()) {
-    const correction = b[rang];
-    if (motAvant === correction) continue;
+    const correction = nu(b[rang]);
+    if (nu(motAvant) === correction) continue;
     changes += 1;
 
     const malEntendu = plier(motAvant);
     if (malEntendu.length < LONGUEUR_MINIMALE) continue;
     if (plier(correction).length < LONGUEUR_MINIMALE) continue;
     // Une simple remise en forme du tout premier mot : voir l'en-tête du module.
-    if (rang === 0 && malEntendu === plier(correction)) continue;
+    const enTete = rang === 0 || /[.!?]$/.test(b[rang - 1]) || /[.!?]$/.test(a[rang - 1]);
+    if (enTete && malEntendu === plier(correction)) continue;
     apprises.push({ malEntendu, correction, fois: 1 });
   }
 

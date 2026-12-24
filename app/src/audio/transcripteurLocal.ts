@@ -18,7 +18,7 @@
 import type { Model } from 'vosk-browser';
 import type { PassageIncertain } from '../core/regles.ts';
 import type { Correction } from '../stockage/depot.ts';
-import { appliquer } from '../services/lexique.ts';
+import { mettreEnForme, type MotEntendu, type RepereAudio } from './parole.ts';
 
 /** Le modèle français, servi avec l'application et mis en cache au premier usage. */
 export const ADRESSE_MODELE = '/modeles/vosk-fr-0.22.tar.gz';
@@ -108,22 +108,35 @@ export async function decoderEnSignal(blob: Blob): Promise<Float32Array> {
   return (await reechantillonneur.startRendering()).getChannelData(0);
 }
 
-/**
- * En dessous de quoi un mot est tenu pour mal entendu.
- *
- * Le moteur rend une confiance par mot, entre 0 et 1, et met 1 sur la plupart des
- * mots qu'il reconnaît franchement. Le seuil est donc haut : ce qu'on cherche à
- * attraper n'est pas le mot moyennement sûr, c'est celui que le moteur a proposé
- * faute de mieux. Trop bas, plus rien ne serait signalé ; trop haut, tout le
- * serait, et le marquage ne voudrait plus rien dire.
- */
-const SEUIL_MOT_SUR = 0.8;
+/** Toutes les combien de secondes d'audio l'avancement d'une transcription est rendu. */
+const PAS_D_AVANCEMENT_S = 120;
+
+/** Messages au Worker en attente de réponse, au plus : dix secondes d'avance. */
+const AVANCE_MAXIMALE = 40;
+
+/** Où en est une transcription : de quoi la reprendre sans tout réentendre. */
+export interface AvancementTranscription {
+  /** Position, en secondes, jusqu'où l'audio a été entendu. */
+  jusquaS: number;
+  mots: MotEntendu[];
+}
+
+export interface OptionsTranscription {
+  /** Des prénoms propres à l'utilisateur, à reconnaître en plus des plus courants. */
+  noms?: readonly string[];
+  /** Un avancement déjà acquis, à partir duquel reprendre. */
+  reprise?: AvancementTranscription;
+  /** Appelé de loin en loin, à une fin d'énoncé, pour que l'avancement soit gardé. */
+  surAvancement?: (avancement: AvancementTranscription) => Promise<void>;
+}
 
 /** Ce qu'une transcription rend : le texte, et ce que le moteur a mal entendu. */
 export interface Transcription {
   texte: string;
   /** Positions de caractères dans [texte], fusionnées quand elles se touchent. */
   passagesIncertains: PassageIncertain[];
+  /** Le début de chaque phrase dans l'enregistrement. */
+  reperes?: RepereAudio[];
 }
 
 /**
@@ -132,8 +145,7 @@ export interface Transcription {
  * Le Worker traite les messages dans l'ordre et répond à chacun — un résultat ou un
  * partiel par morceau, puis un résultat final. Attendre exactement autant de
  * réponses que de messages envoyés est ce qui dit, sans ambiguïté, que tout a été
- * entendu. Les résultats intermédiaires tombent aux pauses de la parole ; le texte
- * est leur concaténation.
+ * entendu. La mise en phrases se fait ensuite, sur l'heure de chaque mot (`parole.ts`).
  *
  * `lexique` porte les corrections déjà faites à la main : elles sont appliquées aux
  * mots reconnus, de sorte qu'un terme corrigé une fois ressorte juste la fois
@@ -141,114 +153,101 @@ export interface Transcription {
  *
  * Le texte est reconstruit mot à mot plutôt que repris du champ `text` du moteur :
  * c'est ce qui permet de savoir où chaque mot commence, donc de désigner exactement
- * les passages mal entendus. Les deux formes coïncident — le moteur joint ses mots
- * par une espace — mais reconstruire est la seule façon de ne pas le supposer.
+ * les passages mal entendus.
  */
 export async function transcrireAudio(
   blob: Blob,
   surPartiel?: (texte: string) => void,
   lexique: Correction[] = [],
+  { noms = [], reprise, surAvancement }: OptionsTranscription = {},
 ): Promise<Transcription> {
   if (!transcriptionLocaleDisponible()) throw new MoteurIndisponible();
   const [modele, signal] = await Promise.all([chargerModele(), decoderEnSignal(blob)]);
+  const depart = Math.min(signal.length, Math.round((reprise?.jusquaS ?? 0) * FREQUENCE));
+  const decalage = depart / FREQUENCE;
   const reconnaisseur = new modele.KaldiRecognizer(FREQUENCE);
   try {
-    // Sans ça, le moteur ne rend que le texte : ni découpe en mots, ni confiance.
+    // Sans ça, le moteur ne rend que le texte : ni découpe en mots, ni confiance, ni temps.
     reconnaisseur.setWords(true);
 
-    const morceaux = Math.ceil(signal.length / TAILLE_MORCEAU);
-    const attendus = morceaux + 1;
+    const attendus = Math.ceil((signal.length - depart) / TAILLE_MORCEAU) + 1;
+    let envoyes = 0;
     let recus = 0;
+    let echec: Error | undefined;
+    let reveiller: (() => void) | undefined;
     const phrases: string[] = [];
     /** Les mots reconnus, dans l'ordre, avec ce que le moteur pensait d'eux. */
-    const mots: { mot: string; confiance: number }[] = [];
+    const mots: MotEntendu[] = [...(reprise?.mots ?? [])];
+    if (mots.length > 0) phrases.push(mots.map((m) => m.mot).join(' '));
+    let garde = decalage;
+    let ecriture: Promise<void> = Promise.resolve();
 
-    const termine = new Promise<void>((resoudre, rejeter) => {
-      const compter = () => {
-        recus += 1;
-        if (recus >= attendus) resoudre();
-      };
-      reconnaisseur.on('result', (message) => {
-        const rendu = (message as {
-          result?: { text?: string; result?: { word: string; conf: number }[] };
-        }).result;
-        const texte = rendu?.text?.trim();
-        if (texte) {
-          phrases.push(texte);
-          for (const { word, conf } of rendu?.result ?? []) {
-            mots.push({ mot: word, confiance: conf });
-          }
-          surPartiel?.(phrases.join(' '));
-        }
-        compter();
-      });
-      reconnaisseur.on('partialresult', (message) => {
-        const partiel = (message as { result?: { partial?: string } }).result?.partial?.trim();
-        if (partiel) surPartiel?.([...phrases, partiel].join(' '));
-        compter();
-      });
-      reconnaisseur.on('error', (message) => {
-        rejeter(new Error((message as { error?: string }).error ?? 'erreur du moteur'));
-      });
+    const compter = () => {
+      recus += 1;
+      reveiller?.();
+    };
+    /** Attend que le moteur ait répondu à tout sauf `reste` messages. */
+    const attendre = async (reste: number) => {
+      while (envoyes - recus > reste && !echec) {
+        await new Promise<void>((resoudre) => {
+          reveiller = resoudre;
+        });
+      }
+      if (echec) throw echec;
+    };
+
+    reconnaisseur.on('result', (message) => {
+      const rendu = (message as {
+        result?: { text?: string; result?: { word: string; conf: number; start: number; end: number }[] };
+      }).result;
+      const texte = rendu?.text?.trim();
+      compter();
+      if (!texte) return;
+      phrases.push(texte);
+      for (const { word, conf, start, end } of rendu?.result ?? []) {
+        mots.push({ mot: word, confiance: conf, debut: start + decalage, fin: end + decalage });
+      }
+      surPartiel?.(phrases.join(' '));
+      // Une fin d'énoncé est le seul endroit où reprendre sans couper un mot.
+      const jusquaS = Math.min(signal.length, depart + recus * TAILLE_MORCEAU) / FREQUENCE;
+      if (surAvancement && recus < attendus && jusquaS - garde >= PAS_D_AVANCEMENT_S) {
+        garde = jusquaS;
+        const avancement = { jusquaS, mots: [...mots] };
+        // Un avancement qui ne s'écrit pas ne coûte que du temps à la reprise.
+        ecriture = ecriture.then(() => surAvancement(avancement)).catch(() => {});
+      }
+    });
+    reconnaisseur.on('partialresult', (message) => {
+      const partiel = (message as { result?: { partial?: string } }).result?.partial?.trim();
+      if (partiel) surPartiel?.([...phrases, partiel].join(' '));
+      compter();
+    });
+    reconnaisseur.on('error', (message) => {
+      echec = new Error((message as { error?: string }).error ?? 'erreur du moteur');
+      reveiller?.();
     });
 
-    for (let debut = 0; debut < signal.length; debut += TAILLE_MORCEAU) {
+    for (let debut = depart; debut < signal.length; debut += TAILLE_MORCEAU) {
+      // Le moteur va moins vite que l'envoi : sans attente, l'heure entière d'une réunion
+      // serait recopiée d'un coup dans la mémoire du téléphone.
+      await attendre(AVANCE_MAXIMALE);
+      envoyes += 1;
       // `slice` copie : le tampon d'origine reste lisible après le transfert au Worker.
       reconnaisseur.acceptWaveformFloat(signal.slice(debut, debut + TAILLE_MORCEAU), FREQUENCE);
     }
+    envoyes += 1;
     reconnaisseur.retrieveFinalResult();
-    await termine;
+    await attendre(0);
+    await ecriture;
 
     // Le moteur peut rendre du texte sans découpe en mots (selon le modèle) : on
     // rend alors le texte tel quel, sans prétendre savoir où était le doute.
     if (mots.length === 0) {
       return { texte: phrases.join(' ').replace(/\s+/g, ' ').trim(), passagesIncertains: [] };
     }
-    return assembler(mots, lexique);
+    return mettreEnForme(mots, lexique, noms);
   } finally {
     reconnaisseur.remove();
     programmerDechargement();
   }
-}
-
-/**
- * Reconstruit le texte à partir des mots, en notant au passage ce qui était douteux.
- *
- * Les passages qui se touchent sont fusionnés : trois mots mal entendus d'affilée
- * forment un passage, pas trois. C'est ce qui permet à la règle d'ancrage du cœur de
- * reconnaître un élément qui ne vient que de là, et à l'écran de souligner une
- * portion de phrase plutôt qu'un mot sur deux.
- */
-function assembler(
-  mots: { mot: string; confiance: number }[],
-  lexique: Correction[] = [],
-): Transcription {
-  let texte = '';
-  const passagesIncertains: PassageIncertain[] = [];
-
-  // Le lexique s'applique ici, sur les mots, avant que les positions ne soient
-  // calculées : réécrire le texte ensuite déplacerait les passages incertains.
-  const corriges = appliquer(
-    mots.map((m) => m.mot),
-    lexique,
-  );
-
-  for (const [rang, { confiance }] of mots.entries()) {
-    const mot = corriges[rang];
-    if (texte !== '') texte += ' ';
-    const debutCar = texte.length;
-    texte += mot;
-    if (confiance >= SEUIL_MOT_SUR) continue;
-
-    const dernier = passagesIncertains[passagesIncertains.length - 1];
-    // `debutCar - 1` est l'espace qui sépare deux mots : deux mots douteux
-    // consécutifs ne doivent pas rendre deux passages.
-    if (dernier && dernier.finCar >= debutCar - 1) {
-      dernier.finCar = texte.length;
-    } else {
-      passagesIncertains.push({ debutCar, finCar: texte.length });
-    }
-  }
-
-  return { texte, passagesIncertains };
 }

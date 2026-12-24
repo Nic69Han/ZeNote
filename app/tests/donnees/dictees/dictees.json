@@ -1,0 +1,21 @@
+[
+ {"cle":"multiple","voix":"siwis","phrases":["Rappeler Sophie demain matin pour le devis.","Réserver la salle pour le séminaire.","Et prévenir Julien du changement."],
+  "attendu":[{"type":"TACHE","personne":"Sophie","dans":1},{"type":"TACHE"},{"type":"TACHE","personne":"Julien"}]},
+ {"cle":"hesitation","voix":"upmc","phrases":["Il faut que je rappelle… Nathalie… pour le contrat de maintenance."],
+  "attendu":[{"type":"TACHE","personne":"Nathalie"}]},
+ {"cle":"attente","voix":"upmc","phrases":["Thomas doit m'envoyer les plans demain."],
+  "attendu":[{"type":"ATTENTE","personne":"Thomas","dans":1}]},
+ {"cle":"engagement","voix":"siwis","phrases":["J'ai promis à Karim… de lui rendre son dossier demain.","Et payer la facture d'électricité."],
+  "attendu":[{"type":"ENGAGEMENT","personne":"Karim","dans":1},{"type":"TACHE"}]},
+ {"cle":"date","voix":"siwis","phrases":["Vérifier l'assurance du camion… avant le douze janvier."],
+  "attendu":[{"type":"TACHE","quantieme":"01-12"}]},
+ {"cle":"negation","voix":"upmc","phrases":["On a décidé de garder le même fournisseur.","Il ne faut surtout pas envoyer le devis avant d'avoir parlé à Isabelle."],
+  "attendu":[{"type":"DECISION"},{"type":"TACHE","personne":"Isabelle"}]},
+ {"cle":"reunion","reunion":true,"repliques":[
+  ["siwis","Bonjour à tous, on commence par le chantier de Bron."],["upmc","Le devis du couvreur est arrivé hier soir."],
+  ["siwis","On valide ce devis, le prix est correct."],["upmc","Je préviens le couvreur cet après-midi."],
+  ["siwis","Pour la livraison, il faut relancer le fournisseur."],["upmc","Je m'en occupe demain matin."],
+  ["siwis","Je dois préparer le budget pour vendredi, sinon la banque bloque le dossier."],["siwis","Nathalie doit nous rendre les plans lundi."],
+  ["siwis","Alors on décale le démarrage au quinze janvier."],["upmc","Il faut aussi réserver la salle."],["siwis","C'est déjà fait."],["upmc","Merci à tous, bonne journée."]],
+  "elementsMin":6,"elementsMax":10,"motsMax":25,"personnes":["Nathalie"]}
+]

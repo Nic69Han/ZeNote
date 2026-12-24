@@ -108,6 +108,13 @@ jobs:
         working-directory: app
         run: node tests/bout-en-bout.mjs
 
+      # Des notes réellement dictées, par le vrai geste et le vrai moteur vocal : les
+      # autres vérifications tapent les leurs, et ne voyaient pas la dictée cassée.
+      - name: Vérification dictée
+        if: steps.presence.outputs.presente == 'oui'
+        working-directory: app
+        run: node tests/dictee.mjs
+
       - name: Conserver les captures d'écran
         if: always() && steps.presence.outputs.presente == 'oui'
         uses: actions/upload-artifact@v4

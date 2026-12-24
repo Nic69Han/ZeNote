@@ -199,3 +199,14 @@ describe('plier', () => {
     expect(plier('Élève,')).toBe('eleve');
   });
 });
+
+describe('avec la ponctuation posée sur une dictée', () => {
+  it('apprend le mot, pas le point qui le touche', () => {
+    expect(apprendre('Voir le carreleur. Payer la facture.', 'Voir le couvreur. Payer la facture.')).toEqual([
+      { malEntendu: 'carreleur', correction: 'couvreur', fois: 1 },
+    ]);
+  });
+  it('n’apprend pas la majuscule d’un début de phrase', () => {
+    expect(apprendre('Voir le devis. payer la facture', 'Voir le devis. Payer la facture')).toEqual([]);
+  });
+});

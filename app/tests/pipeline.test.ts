@@ -401,3 +401,59 @@ describe('analyse hybride : locale d’abord, distante pour le type et la sphèr
     expect(recus).toHaveLength(0);
   });
 });
+
+describe('spec dictee — « Longue transcription menée à terme »', () => {
+  const longue = () =>
+    capturer({ texte: '', source: 'VOCALE', etatTranscription: 'ABSENTE', dureeMs: 3_600_000, audio: new Blob(['x'], { type: 'audio/webm' }) });
+  const mot = (m: string, debut: number) => ({ mot: m, confiance: 1, debut, fin: debut + 0.3 });
+
+  it('« Application fermée pendant la transcription » : reprend après la dernière position écrite', async () => {
+    const { id } = await longue();
+    const coupe = new Error('onglet fermé');
+    await transcrireCapture((await lireCapture(id))!, async (_a, _p, _l, options) => {
+      await options!.surAvancement!({ jusquaS: 130, mots: [mot('appeler', 1)] });
+      throw coupe;
+    });
+    expect((await lireCapture(id))?.etatTranscription).toBe('ABSENTE');
+
+    let reprise: unknown;
+    await transcrireCapture((await lireCapture(id))!, async (_a, _p, _l, options) => {
+      reprise = options!.reprise;
+      return dit('Appeler le notaire');
+    });
+    expect(reprise).toMatchObject({ jusquaS: 130, mots: [mot('appeler', 1)] });
+    const finie = await lireCapture(id);
+    expect(finie).toMatchObject({ etatTranscription: 'OK', texte: 'Appeler le notaire' });
+    expect(finie?.transcriptionEnCours).toBeUndefined();
+  });
+
+  it('« Échec répété » : trois départs sans avancer, puis à reprendre, sans perdre l’audio', async () => {
+    const { id } = await longue();
+    let departs = 0;
+    for (let i = 0; i < 4; i += 1) {
+      await transcrireCapture((await lireCapture(id))!, async () => {
+        departs += 1;
+        throw new Error('mémoire');
+      });
+    }
+    expect(departs).toBe(3);
+    const lachee = await lireCapture(id);
+    expect(lachee?.etatTranscription).toBe('ECHEC');
+    expect(lachee?.audio).not.toBeNull();
+  });
+});
+
+describe('spec dictee — « Réunion exploitable »', () => {
+  const texte = 'Le devis est arrivé hier. Il faut relancer le fournisseur. Le bureau est au nord.';
+  it('ne remonte que ce qui engage, et garde le texte entier', async () => {
+    const reunion = await capturer({ texte, source: 'VOCALE', etatTranscription: 'OK', reunion: true });
+    await analyserCapture(reunion);
+    expect((await elementsDeCapture(reunion.id)).map((e) => e.type)).toEqual(['TACHE']);
+    expect((await lireCapture(reunion.id))?.texte).toBe(texte);
+  });
+  it('une note ordinaire garde ses informations', async () => {
+    const note = await capturer({ texte, source: 'VOCALE', etatTranscription: 'OK' });
+    await analyserCapture(note);
+    expect(await elementsDeCapture(note.id)).toHaveLength(3);
+  });
+});

@@ -10,7 +10,9 @@ import { ancrer, candidats, identifiant } from '../analyse/index.ts';
 import { analyserADistance, reecrire, type IssueAnalyseDistante } from '../analyse/distante.ts';
 import { peutTransmettre } from '../analyse/transmission.ts';
 import { compteConnecte, marquerDeconnecte } from '../compte/compte.ts';
-import { transcrireAudio, type Transcription } from '../audio/transcripteurLocal.ts';
+import { mettreEnForme } from '../audio/parole.ts';
+import { lireEvenements } from '../stockage/agenda.ts';
+import { transcrireAudio, type OptionsTranscription, type Transcription } from '../audio/transcripteurLocal.ts';
 import { assurerCoffreCharge } from '../securite/coffre.ts';
 import { consommerRattachement, rattacherDOffice } from '../agenda/rattachement.ts';
 import type {
@@ -132,7 +134,12 @@ export async function analyserCapture(
     return 0;
   }
 
-  let proposes = candidats(capture.texte, capture.id, jour, capture.dureeMs);
+  let proposes = candidats(capture.texte, capture.id, jour, capture.dureeMs, capture.reperes);
+  // Spec `dictee` — « Réunion exploitable ». Une heure d'échanges est surtout faite de
+  // propos sans suite : seul ce qui engage est à trancher, le reste se recherche.
+  if (capture.reunion && capture.source === 'VOCALE') {
+    proposes = proposes.filter((e) => e.type !== 'INFORMATION');
+  }
   let repliAnalyse: boolean | undefined;
 
   if (proposes.length > 0 && peutTransmettre(capture, await lireReglages(), connecte()).transmettre) {
@@ -200,7 +207,14 @@ export type Transcrire = (
   audio: Blob,
   surPartiel?: (texte: string) => void,
   lexique?: Correction[],
+  options?: OptionsTranscription,
 ) => Promise<Transcription>;
+
+/** Au-delà, une transcription garde son avancement : la refaire entière coûterait trop. */
+const LONGUE_TRANSCRIPTION_MS = 5 * 60_000;
+
+/** Départs sans progrès après lesquels on cesse de recommencer. */
+const DEPARTS_SANS_PROGRES = 3;
 
 /**
  * Transcrit une capture vocale à partir de son audio, et l'écrit.
@@ -221,9 +235,34 @@ export async function transcrireCapture(
 ): Promise<boolean> {
   if (!capture.audio) return false;
 
+  // Un long enregistrement peut dépasser ce que l'appareil supporte, et fermer l'onglet
+  // avec lui. Compté avant de partir : après, il n'y aurait plus personne pour compter.
+  const longue = (capture.dureeMs ?? 0) >= LONGUE_TRANSCRIPTION_MS;
+  const acquis = capture.transcriptionEnCours;
+  if (longue) {
+    const departs = (acquis?.departs ?? 0) + 1;
+    if (departs > DEPARTS_SANS_PROGRES) {
+      await majCapture(capture.id, {
+        // Ce qui a déjà été entendu n'est pas jeté : la Revue propose de le compléter.
+        texte: acquis ? mettreEnForme(acquis.mots).texte : '',
+        etatTranscription: 'ECHEC',
+        essaisTranscription: (capture.essaisTranscription ?? 0) + 1,
+        transcriptionEnCours: undefined,
+      });
+      return false;
+    }
+    await majCapture(capture.id, {
+      transcriptionEnCours: { jusquaS: acquis?.jusquaS ?? 0, mots: acquis?.mots ?? [], departs },
+    });
+  }
+
   let rendu: Transcription;
   try {
-    rendu = await transcrire(capture.audio);
+    rendu = await transcrire(capture.audio, undefined, undefined, longue ? {
+      reprise: acquis,
+      surAvancement: (avancement) =>
+        majCapture(capture.id, { transcriptionEnCours: { ...avancement, departs: 0 } }),
+    } : {});
   } catch (erreur) {
     const nom = erreur instanceof Error ? erreur.name : '';
     // `MoteurIndisponible` : ce navigateur ne peut pas, et ne pourra pas demain.
@@ -243,8 +282,22 @@ export async function transcrireCapture(
     etatTranscription: rendu.texte ? 'OK' : 'ECHEC',
     essaisTranscription: (capture.essaisTranscription ?? 0) + 1,
     passagesIncertains: rendu.passagesIncertains,
+    reperes: rendu.reperes,
+    ...(longue ? { transcriptionEnCours: undefined } : {}),
   });
   return rendu.texte !== '';
+}
+
+/** Les prénoms des participants de l'agenda importé : ceux que l'on cite le plus. */
+async function nomsDeLAgenda(): Promise<string[]> {
+  try {
+    const evenements = await lireEvenements();
+    const prenoms = evenements.flatMap((e) => e.participants ?? []).map((p) => p.trim().split(/\s+/)[0]);
+    return [...new Set(prenoms)].filter((p) => /^\p{Lu}\p{Ll}[\p{L}-]*$/u.test(p));
+  } catch {
+    // L'agenda est un confort : son absence ne retient aucune transcription.
+    return [];
+  }
 }
 
 /** Une seule file à la fois : deux passages simultanés transcriraient le même audio deux fois. */
@@ -276,9 +329,10 @@ export function traiterFileTranscription(
       // Lu une fois pour toute la file : il ne change pas pendant qu'elle tourne, et
       // le relire par capture ferait un aller-retour chiffré par enregistrement.
       const lexique = await lireLexique();
+      const noms = await nomsDeLAgenda();
       for (const capture of await capturesATranscrire()) {
-        const reussi = await transcrireCapture(capture, (audio) =>
-          transcrire(audio, (partiel) => surAvancement?.(capture.id, partiel), lexique),
+        const reussi = await transcrireCapture(capture, (audio, _partiel, _lexique, options) =>
+          transcrire(audio, (partiel) => surAvancement?.(capture.id, partiel), lexique, { ...options, noms }),
         );
         if (reussi) transcrites += 1;
       }

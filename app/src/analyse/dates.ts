@@ -110,6 +110,24 @@ const CHIFFRES: Record<string, number> = {
   quinze: 15,
 };
 
+/** Le quantième en toutes lettres, sans accents : « vingt et un » → 21. */
+const JOURS_DU_MOIS: Record<string, number> = Object.fromEntries([
+  ['premier', 1],
+  ...('un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize'
+    .split(' ')
+    .map((mot, i) => [mot, i + 1]) as [string, number][]),
+  ['dix sept', 17], ['dix huit', 18], ['dix neuf', 19], ['vingt', 20], ['vingt et un', 21],
+  ...('deux trois quatre cinq six sept huit neuf'.split(' ').map((mot, i) => [`vingt ${mot}`, 22 + i]) as [string, number][]),
+  ['trente', 30], ['trente et un', 31],
+]);
+
+const DATE_EN_LETTRES = new RegExp(
+  `\\b(?:le|au|du|pour le)\\s+(${Object.keys(JOURS_DU_MOIS)
+    .sort((a, b) => b.length - a.length)
+    .map((mot) => mot.replace(/ /g, '[\\s-]+'))
+    .join('|')})\\s+(${Object.keys(MOIS).filter((m) => /^[a-z]+$/.test(m)).join('|')})\\b`,
+);
+
 /** Enlève les accents et passe en minuscules, pour comparer sans piège. */
 export function normaliser(texte: string): string {
   return (
@@ -144,6 +162,18 @@ export function repererEcheance(passage: string, aujourdhui: string): EcheanceDe
     if (trouve) return { date: null, confiance: 0.4, indice: trouve[0], horizon };
   }
 
+  // 1 bis. La même, dite en toutes lettres : c'est ainsi qu'une dictée la rend.
+  const enLettres = DATE_EN_LETTRES.exec(t);
+  if (enLettres) {
+    const jour = JOURS_DU_MOIS[enLettres[1].replace(/[\s-]+/g, ' ')];
+    const mois = MOIS[enLettres[2]];
+    const annee = new Date(`${aujourdhui}T00:00:00Z`).getUTCFullYear();
+    let date = `${annee}-${String(mois).padStart(2, '0')}-${String(jour).padStart(2, '0')}`;
+    if (date < aujourdhui) date = `${annee + 1}${date.slice(4)}`;
+    // « Le trente et un février » n'existe pas : mieux vaut ne rien dater.
+    if (isoDe(new Date(`${date}T00:00:00Z`)) === date) return { date, confiance: 0.9, indice: enLettres[0] };
+  }
+
   // 1. Date explicite : « le 12 mars », « le 3 avril ».
   const explicite = /\ble\s+(\d{1,2})(?:er)?\s+([a-z]+)/.exec(t);
   if (explicite && MOIS[explicite[2]]) {
@@ -163,8 +193,8 @@ export function repererEcheance(passage: string, aujourdhui: string): EcheanceDe
   if (/\bdemain\b/.test(t)) {
     return { date: decaler(aujourdhui, 1), confiance: 0.9, indice: 'demain' };
   }
-  if (/\b(aujourd'?hui|ce soir|ce matin|cet apres-midi|dans la journee)\b/.test(t)) {
-    const m = /\b(aujourd'?hui|ce soir|ce matin|cet apres-midi|dans la journee)\b/.exec(t)!;
+  if (/\b(aujourd'?hui|ce soir|ce matin|avant midi|cet apres-midi|dans la journee)\b/.test(t)) {
+    const m = /\b(aujourd'?hui|ce soir|ce matin|avant midi|cet apres-midi|dans la journee)\b/.exec(t)!;
     return { date: aujourdhui, confiance: 0.9, indice: m[1] };
   }
 

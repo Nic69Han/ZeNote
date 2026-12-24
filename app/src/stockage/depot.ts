@@ -30,6 +30,8 @@
  */
 
 import type { ElementJson, PassageIncertain } from '../core/regles.ts';
+import type { RepereAudio } from '../audio/parole.ts';
+import type { AvancementTranscription } from '../audio/transcripteurLocal.ts';
 import type { EtatRetenue } from '../services/retenue.ts';
 import {
   assurerCoffreCharge,
@@ -212,6 +214,15 @@ export interface Capture {
    * l'écran ne prétend rien dans ce cas.
    */
   passagesIncertains?: PassageIncertain[];
+  /** Le début de chaque phrase dans l'enregistrement, pour réécouter au bon endroit. */
+  reperes?: RepereAudio[];
+  /**
+   * Où en est une longue transcription, absent quand il n'y en a pas en cours.
+   *
+   * Spec `dictee` — « Longue transcription menée à terme ». Porte des mots de la note :
+   * scellé avec le reste de la capture. `departs` compte les départs sans progrès.
+   */
+  transcriptionEnCours?: AvancementTranscription & { departs: number };
   /**
    * La capture à laquelle celle-ci renvoie, quand on l'a dit.
    *
