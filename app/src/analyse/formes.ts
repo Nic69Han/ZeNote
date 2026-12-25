@@ -16,7 +16,7 @@ const CONNUS = new Set([...VERBES_ACTION, ...VERBES_EN_TETE].map(normaliser));
 
 /** Les formes en -ez que la seule terminaison ne ramène pas à l'infinitif. */
 const IRREGULIERS: Record<string, string> = {
-  voyez: 'voir', revoyez: 'revoir', prenez: 'prendre', faites: 'faire', mettez: 'mettre',
+  dites: 'dire', dis: 'dire', voyez: 'voir', revoyez: 'revoir', prenez: 'prendre', faites: 'faire', mettez: 'mettre',
   ecrivez: 'ecrire', inscrivez: 'inscrire', lisez: 'lire', relisez: 'relire', repondez: 'repondre',
   transmettez: 'transmettre', prevenez: 'prevenir', finissez: 'finir', rendez: 'rendre',
   suivez: 'suivre', ouvrez: 'ouvrir', remplissez: 'remplir',

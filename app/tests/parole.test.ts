@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { mettreEnForme, type MotEntendu } from '../src/audio/parole.ts';
+import { motsDe, remonter } from '../src/audio/transcripteurLocal.ts';
 
 /** « appeler le notaire /0.8/ réserver » : une pause en secondes entre barres. */
 function dit(phrase: string, confiance = 1): MotEntendu[] {
@@ -51,6 +52,38 @@ describe('spec dictee — « Hésitation au milieu d’une phrase »', () => {
   });
 });
 
+describe('avec la ponctuation du moteur', () => {
+  it('la garde, et ne la double pas', () => {
+    expect(texte('Rappelez Sophie. /0.9/ Réservez la salle, /0.8/ il faut prévenir Marc.')).toBe('Rappelez Sophie. Réservez la salle. Il faut prévenir Marc.');
+  });
+  it('recolle un complément que le moteur a détaché', () => {
+    expect(texte("Vérifiez l'assurance du camion. /1/ Avant le douze janvier.")).toBe("Vérifiez l'assurance du camion avant le douze janvier.");
+    expect(texte('Il faut que je rappelle. /0.9/ Nathalie pour le contrat.')).toBe('Il faut que je rappelle Nathalie pour le contrat.');
+    expect(texte('Je le rappelle. /0.9/ Nathalie doit nous rendre les plans.')).toBe('Je le rappelle. Nathalie doit nous rendre les plans.');
+    expect(texte('Rappelez Sophie. Sinon on perd le créneau.')).toBe('Rappelez Sophie sinon on perd le créneau.');
+    expect(texte('Le prix est correct. Pour la livraison, il faut relancer.')).toBe('Le prix est correct. Pour la livraison, il faut relancer.');
+  });
+  it('retire la majuscule posée après une hésitation', () => {
+    expect(texte('et prévenir Julien /0.8/ Du changement')).toBe('Et prévenir Julien du changement');
+  });
+});
+
+describe('les morceaux de mots rendus par le moteur', () => {
+  it('les recolle, avec leur heure et la confiance du moins sûr', () => {
+    const mots = motsDe({ jetons: [' à', ' S', 'um', 'a', '.', ' ', 'N', 'on'], temps: [0, 0.2, 0.3, 0.4, 2, 2.4, 2.5, 2.6], probabilites: [0, 0, -2, 0, -3, 0, 0, 0], debut: 10 }, 100);
+    expect(mots.map((m) => m.mot)).toEqual(['à', 'Suma.', 'Non']);
+    expect(mots[1].debut).toBeCloseTo(110.2);
+    expect(mots[1].fin).toBeCloseTo(110.6);
+    expect(mots[1].confiance).toBeCloseTo(Math.exp(-2));
+  });
+  it('remonte un enregistrement faible, jamais un silence ni un son normal', () => {
+    expect(Math.max(...remonter(new Float32Array([0.05, -0.1])))).toBeCloseTo(0.35);
+    const normal = new Float32Array([0.5]);
+    expect(remonter(normal)).toBe(normal);
+    expect([...remonter(new Float32Array(3))]).toEqual([0, 0, 0]);
+  });
+});
+
 describe('aucun mot ajouté, retiré ni remplacé', () => {
   it('rend les mots entendus, à la casse et aux points près', () => {
     const entendu = 'rappelez sophie /0.9/ réserver la salle /1.2/ dans le bâtiment /0.6/ et je préviens marc';
@@ -79,7 +112,7 @@ describe('positions', () => {
   it('les passages incertains désignent les mots douteux malgré les points posés', () => {
     const mots = [...dit('appeler le notaire'), ...dit('réserver la salle')];
     mots.slice(3).forEach((m) => { m.debut += 3; m.fin += 3; });
-    mots[5].confiance = 0.4;
+    mots[5].confiance = 0.2;
     const rendu = mettreEnForme(mots);
     expect(rendu.passagesIncertains.map((p) => rendu.texte.slice(p.debutCar, p.finCar))).toEqual(['salle']);
     expect(rendu.reperes).toEqual([{ car: 0, ms: 0 }, { car: 20, ms: 3000 }]);

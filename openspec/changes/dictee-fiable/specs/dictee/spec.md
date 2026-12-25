@@ -6,9 +6,21 @@ Qu'une note dictée soit aussi utile qu'une note tapée : une chose dite donne u
 
 ## ADDED Requirements
 
+### Requirement: Vraies voix comprises
+
+La transcription embarquée SHALL rester sous 15 % de mots faux sur des phrases dites par de vraies personnes au calme, et sous 25 % dans un bruit à 10 dB. Un mot dont le moteur doute SHALL être signalé.
+
+#### Scenario: Note dictée par une vraie personne
+- **WHEN** l'utilisateur dicte « dire à Souma que demain elle doit monter des meubles »
+- **THEN** l'élément est une tâche datée du lendemain, rattachée à la personne
+
+#### Scenario: Micro coupé entre deux notes
+- **WHEN** un appel ou le verrouillage a coupé le micro depuis la dernière note
+- **THEN** le micro est rouvert avant d'enregistrer
+
 ### Requirement: Phrases retrouvées dans la parole
 
-Le système SHALL séparer deux propositions dictées à la suite quand une pause de la voix coïncide avec le début d'une nouvelle proposition. Il NE DOIT PAS couper une phrase sur une simple hésitation, ni ajouter, retirer ou remplacer un mot.
+Le système SHALL séparer deux propositions dictées à la suite quand une pause de la voix coïncide avec le début d'une nouvelle proposition. Il NE DOIT PAS couper une phrase sur une simple hésitation, ni ajouter, retirer ou remplacer un mot rendu par le moteur.
 
 #### Scenario: Plusieurs choses dans une dictée
 - **WHEN** l'utilisateur dicte « appeler le notaire », marque une pause, puis « réserver la salle »

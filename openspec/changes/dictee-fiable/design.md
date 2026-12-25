@@ -24,6 +24,22 @@ Fichier des prénoms (Licence Ouverte), prénoms simples donnés depuis 1950, le
 
 Toutes les deux minutes d'audio, à une fin d'énoncé, les mots reconnus et la position sont écrits avec la capture (scellés comme elle). Trois départs sans progrès font passer la capture « à reprendre » au lieu de recommencer sans fin. Le moteur ne reçoit qu'une dizaine de secondes d'avance, pour ne pas doubler la mémoire.
 
+### 7. Kroko plutôt que Vosk
+
+Mesuré sur 40 phrases de vraies personnes (FLEURS, validation) :
+
+| | Mots faux, calme | Mots faux, bruit 10 dB | Taille |
+|---|---|---|---|
+| Vosk small | 18 % | 43 % | 40 Mo |
+| **Kroko (retenu)** | 11 % | 17 % | 71 Mo |
+| Canary 180M | 6 % | 15 % | 207 Mo |
+
+Kroko décode dix fois plus vite que Vosk et rend ponctuation et majuscules. Canary est meilleur au calme, mais trois fois plus lourd à télécharger et à tenir en mémoire sur un téléphone, et il ne donne pas l'heure des mots. La recherche en faisceau n'apporte rien (10,4 % contre 10,5 %).
+
+Coût : 82 Mo au premier usage au lieu de 40 ; le moteur réserve 512 Mo d'adressage. Non essayé sur un téléphone d'entrée de gamme.
+
+L'annulation d'écho est coupée : sur Android elle passe le téléphone en mode conversation.
+
 ### 6. Des voix d'essai versionnées
 
-Les enregistrements sont produits par une voix de synthèse française (Piper « siwis », données CC BY 4.0), avec des hésitations au milieu des phrases. Ce n'est pas une vraie voix : la limite est écrite dans le test.
+Les enregistrements sont produits par une voix de synthèse française (Piper « siwis », données CC BY 4.0), avec des hésitations au milieu des phrases. Elles n'avaient rien dit de l'échec du modèle : douze phrases de vraies personnes (FLEURS, CC BY 4.0) s'y ajoutent, la moitié bruitées, avec un taux de mots faux à ne pas dépasser.

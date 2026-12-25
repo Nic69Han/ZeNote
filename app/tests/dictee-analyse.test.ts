@@ -21,6 +21,10 @@ describe('spec dictee — « Infinitif entendu autrement »', () => {
   });
 });
 
+it('« Dire à Souma que demain elle doit monter des meubles »', () => {
+  expect(un('Dire à Souma que demain elle doit monter des meubles.')).toMatchObject({ type: 'TACHE', interlocuteur: 'Souma', echeance: '2026-12-25' });
+});
+
 describe('attentes et engagements entendus', () => {
   it('« Paul dois me renvoyer » est une attente envers Paul', () => {
     expect(un('Paul dois me renvoyer le contrat')).toMatchObject({ type: 'ATTENTE', interlocuteur: 'Paul' });
@@ -45,6 +49,11 @@ describe('spec dictee — « Date en toutes lettres »', () => {
     ['la date du vingt-deux juin', '2027-06-22'],
   ])('%s → %s', (t, date) => expect(un(`Rendre le dossier ${t}`).echeance).toBe(date));
   it('n’invente pas un 31 février', () => expect(un('Rendre le dossier le trente et un février').echeance).toBeNull());
+});
+
+it('« de main » entendu pour « demain »', () => {
+  expect(un('Thomas doit m’envoyer les plans de main.').echeance).toBe('2026-12-25');
+  expect(un('Un coup de main pour le déménagement').echeance).toBeNull();
 });
 
 describe('politesses', () => {

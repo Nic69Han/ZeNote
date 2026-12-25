@@ -153,8 +153,8 @@ function faits(coffre: EtatCoffre, analyseDistante: boolean, connecte = false): 
     titre: 'La dictée est transcrite sur cet appareil.',
     detail:
       'La transcription tourne ici, dans cet onglet : un moteur de reconnaissance vocale ' +
-      'embarqué (Vosk, compilé en WebAssembly) et un modèle français téléchargé une fois ' +
-      'puis gardé en cache. Ce que vous dictez ne part pas chez un service de ' +
+      'embarqué (sherpa-onnx, en WebAssembly) et le modèle français Kroko (Banafo, licence ' +
+      'CC BY-SA), téléchargés une fois — 82 Mo — puis gardés en cache. Ce que vous dictez ne part pas chez un service de ' +
       'reconnaissance. ZeNote n’utilise plus la reconnaissance vocale du navigateur, qui ' +
       'sur Chrome passe, elle, par un service distant de l’éditeur.',
   },

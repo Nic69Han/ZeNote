@@ -75,7 +75,7 @@ export const VERBES_ACTION = [
  * et les compter partout transformerait des informations en tâches.
  */
 export const VERBES_EN_TETE = (
-  'prévenir classer remercier informer inviter recontacter rendre renvoyer récupérer régler gérer avancer ' +
+  'dire annoncer expliquer confier monter démonter prévenir classer remercier informer inviter recontacter rendre renvoyer récupérer régler gérer avancer ' +
   'ajouter noter créer imprimer apporter amener installer réparer remplacer changer fixer poser discuter ' +
   'parler regarder étudier contrôler résilier renouveler livrer facturer rembourser virer ouvrir fermer ' +
   'déplacer décaler repousser briefer débriefer suivre archiver compléter remplir proposer penser'

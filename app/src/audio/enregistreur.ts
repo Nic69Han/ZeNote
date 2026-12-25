@@ -72,11 +72,40 @@ export function audioDisponible(): boolean {
   );
 }
 
+/**
+ * Le son demandé au micro.
+ *
+ * L'annulation d'écho est faite pour les appels : sur Android elle fait passer le téléphone
+ * en mode conversation, son étroit et micro du casque compris. Personne ne parle dans le
+ * haut-parleur pendant qu'on dicte.
+ */
+const SON_DE_DICTEE: MediaTrackConstraints = {
+  echoCancellation: false,
+  noiseSuppression: true,
+  autoGainControl: true,
+  channelCount: 1,
+};
+
+/**
+ * Vrai si le micro déjà ouvert entend encore.
+ *
+ * Téléphone verrouillé, appel reçu, casque débranché : le flux gardé depuis l'ouverture
+ * reste là, muet, et l'on enregistrait du silence sans que rien ne le dise.
+ */
+function fluxVivant(): boolean {
+  const piste = flux?.getAudioTracks()[0];
+  return piste !== undefined && piste.readyState === 'live' && !piste.muted;
+}
+
 /** Prépare le micro à l'avance pour que l'appui suivant démarre immédiatement. */
 export async function prechauffer(): Promise<boolean> {
   if (!audioDisponible()) return false;
   try {
-    flux ??= await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Jamais pendant un enregistrement : changer de micro couperait une réunion en cours.
+    if (!fluxVivant() && !(flux && enCours)) {
+      flux?.getTracks().forEach((piste) => piste.stop());
+      flux = await navigator.mediaDevices.getUserMedia({ audio: SON_DE_DICTEE });
+    }
     return true;
   } catch {
     return false;

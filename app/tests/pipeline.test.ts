@@ -1,7 +1,7 @@
 /**
  * La file de transcription.
  *
- * Le moteur lui-même (Vosk en WebAssembly) ne tourne pas ici — il se vérifie dans un
+ * Le moteur lui-même (sherpa-onnx en WebAssembly) ne tourne pas ici — il se vérifie dans un
  * vrai navigateur, sur une vraie phrase, par `bout-en-bout.mjs`. Ce qui se vérifie
  * ici est ce que la file fait de ses réponses : où va le texte, ce qui est compté
  * comme essayé, ce qui est réessayé, et ce qui ne l'est jamais. C'est là que se

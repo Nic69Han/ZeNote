@@ -22,7 +22,10 @@ Une réunion de 20 répliques devient **un seul** élément de 167 mots. Le mote
 - **Longs enregistrements** : transcription reprise là où elle s'était arrêtée, écran gardé allumé pendant une réunion.
 - **Un essai réellement dicté** (`tests/dictee.mjs`), exécuté par l'intégration continue, avec des seuils chiffrés.
 
-Hors périmètre : changer de modèle vocal (19 à 27 % de mots faux selon son auteur), séparer les voix d'une réunion, ré-analyser les notes déjà dictées.
+- **Moteur vocal remplacé** : essayé avec une vraie voix, « dire à Souma que demain elle doit monter des meubles » n'était pas compris du tout. Kroko (sherpa-onnx) remplace Vosk.
+- **Micro vérifié avant chaque enregistrement** : un flux coupé par un appel ou le verrouillage enregistrait du silence.
+
+Hors périmètre : séparer les voix d'une réunion, ré-analyser les notes déjà dictées.
 
 ## Capabilities
 

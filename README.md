@@ -8,8 +8,8 @@ hors ligne. Vos notes vivent dans le navigateur, sur l'appareil : rien n'est sto
 pas de compte, pas de mesure d'audience. L'**analyse** se fait sur l'appareil ; une analyse
 distante (TypeSafe), éteinte par défaut, peut être allumée dans « Vos données » : seul le texte des
 passages part alors, jamais l'audio ni les dates. La **dictée** aussi reste sur l'appareil : l'audio est
-transcrit par un moteur embarqué (Vosk, en WebAssembly, modèle français de 40 Mo téléchargé une
-fois), jamais envoyé nulle part. Le **chiffrement** s'active depuis « Vos données » : les notes
+transcrit par un moteur embarqué (sherpa-onnx en WebAssembly, modèle français Kroko, 82 Mo
+téléchargés une fois), jamais envoyé nulle part. Le **chiffrement** s'active depuis « Vos données » : les notes
 deviennent illisibles sans votre empreinte, votre visage ou votre phrase de passe — sans que
 capturer ne demande jamais rien. L'écran « Vos données » détaille tout cela, y compris ce qui
 dérange.

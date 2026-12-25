@@ -17,3 +17,8 @@ Une case n'est cochée que lorsqu'un test nommé la couvre et passe.
 ## 3. Vérification dictée
 - [x] 3.1 Enregistrements versionnés et `tests/dictee.mjs` : geste réel, moteur réel, seuils chiffrés
 - [x] 3.2 L'essai tourne dans l'intégration continue
+
+## 4. Vraie voix
+- [x] 4.1 Moteur Kroko dans un Worker, à la place de Vosk ; `tests/dictee.mjs`, `parole.test.ts`
+- [x] 4.2 Micro rouvert quand il n'entend plus ; `enregistrement.test.ts`
+- [x] 4.3 Voix humaines, au calme et bruitées, avec seuil ; `tests/dictee.mjs`

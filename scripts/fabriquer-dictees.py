@@ -40,7 +40,12 @@ for note in json.loads((ICI / 'dictees.json').read_text()):
             sons.append(silence(random.uniform(0.6, 1.0)))
         sons += dire(voix, phrase)
     sons.append(silence(0.5))
+    son = np.concatenate(sons).astype(np.float64)
+    if 'bruit' in note:  # rapport signal sur bruit, en décibels
+        bruit = np.random.default_rng(5).normal(size=len(son))
+        son = son + bruit * np.sqrt((son ** 2).mean() / 10 ** (note['bruit'] / 10))
+        son *= 0.8 * 32767 / np.abs(son).max()
     sortie = ICI / f"{note['cle']}.ogg"
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 's16le', '-ar', str(FREQUENCE), '-ac', '1', '-i', '-',
-                    '-c:a', 'libopus', '-b:a', '32k', str(sortie)], input=np.concatenate(sons).tobytes(), check=True)
+                    '-c:a', 'libopus', '-b:a', '32k', str(sortie)], input=son.astype(np.int16).tobytes(), check=True)
     print(sortie.name, f'{sum(map(len, sons)) / FREQUENCE:.1f} s', sortie.stat().st_size, 'octets')

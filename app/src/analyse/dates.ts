@@ -153,7 +153,8 @@ function finDeMois(isoJour: string): string {
  * qu'un « la semaine prochaine », et la confiance rendue le dit.
  */
 export function repererEcheance(passage: string, aujourdhui: string): EcheanceDeduite | null {
-  const t = normaliser(passage);
+  // « Les plans de main » : le moteur vocal détache parfois « demain ».
+  const t = normaliser(passage).replace(/\bde main\b(?=\s*(?:$|[.,;!?]|matin|midi|soir|apres))/, 'demain');
 
   // 0. Trop flou pour dater. Passe en premier : « dans les prochaines semaines »
   //    contient « semaines », et la règle de durée relative en tirerait une date.

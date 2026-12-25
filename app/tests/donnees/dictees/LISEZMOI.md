@@ -7,10 +7,11 @@ Voix de synthèse Piper : « siwis » (données SIWIS, CC BY 4.0) et « upmc »,
 (données UPMC, CC BY-SA 4.0). Les pauses marquées `…` tombent exprès au milieu d'une phrase,
 comme quand on cherche ses mots.
 
-Le modèle vocal se trompe aussi ici : « On valide ce devis » de la réunion est entendu
-« valide c'est de vie », et la décision est perdue. Le seuil de la réunion (6 éléments pour 8
-choses qui engagent) en tient compte ; il mesure le découpage, pas l'oreille du modèle.
+Dite par « upmc », la note `hesitation` est entendue « je rappelle la taille » : un prénom isolé
+entre deux silences reste difficile. Elle est donc dite par « siwis », et mesure le découpage.
 
-Ce ne sont pas de vraies voix : elles ne disent rien du bruit, des accents ni d'un micro de
-téléphone. La règle de découpage a été réglée à part sur 135 enregistrements humains spontanés
-(MInDS-14), qui ne sont pas versionnés ici.
+`humain-*.ogg` et `humains.json` : douze phrases lues par de vraies personnes, tirées sans choisir
+du jeu de validation français de FLEURS (Google, CC BY 4.0) ; un bruit à 10 dB est ajouté à la
+moitié. Ce sont elles qui disent si le moteur comprend une vraie voix.
+
+Aucun de ces fichiers ne vient d'un micro de téléphone.

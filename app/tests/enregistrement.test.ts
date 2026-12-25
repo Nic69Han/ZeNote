@@ -14,7 +14,7 @@
  */
 
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recupererEnregistrements } from '../src/services/pipeline.ts';
 import {
   assemblerEnregistrement,
@@ -147,5 +147,54 @@ describe('avec le chiffrement', () => {
     // perdu non plus : ils attendent le déverrouillage.
     expect(await recupererEnregistrements()).toBe(0);
     expect(await enregistrementsInacheves()).toEqual(['enr-1']);
+  });
+});
+
+describe('spec dictee — « Micro coupé entre deux notes »', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  async function micro() {
+    const pistes: { readyState: string; muted: boolean; stop: () => void }[] = [];
+    const demandes: MediaStreamConstraints[] = [];
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia: async (c: MediaStreamConstraints) => {
+          demandes.push(c);
+          const piste = { readyState: 'live', muted: false, stop() { this.readyState = 'ended'; } };
+          pistes.push(piste);
+          return { getAudioTracks: () => [piste], getTracks: () => [piste] };
+        },
+      },
+    });
+    vi.stubGlobal('MediaRecorder', class { state = 'recording'; start() {} stop() {} });
+    vi.resetModules();
+    return { pistes, demandes, ...(await import('../src/audio/enregistreur.ts')) };
+  }
+
+  it('garde un micro vivant, rouvre un micro muet ou coupé', async () => {
+    const { pistes, demandes, prechauffer } = await micro();
+    await prechauffer();
+    await prechauffer();
+    expect(demandes).toHaveLength(1);
+    pistes[0].muted = true;
+    await prechauffer();
+    expect(demandes).toHaveLength(2);
+    expect(pistes[0].readyState).toBe('ended');
+    pistes[1].readyState = 'ended';
+    expect(await prechauffer()).toBe(true);
+    expect(demandes).toHaveLength(3);
+    expect(demandes[0].audio).toMatchObject({ echoCancellation: false });
+  });
+
+  it('ne touche pas au micro d’une réunion en cours', async () => {
+    const { pistes, demandes, prechauffer, Enregistreur } = await micro();
+    await new Enregistreur().demarrer();
+    pistes[0].muted = true;
+    await prechauffer();
+    expect(demandes).toHaveLength(1);
+    expect(pistes[0].readyState).toBe('live');
   });
 });

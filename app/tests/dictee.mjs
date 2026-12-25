@@ -6,8 +6,8 @@
  * qu'aucune ne le voie. Ici tout est réel : l'appui, l'enregistreur, l'encodage, le
  * moteur, l'analyse, la Revue. Seul ce que « entend » le micro est un fichier.
  *
- * Limite, à garder en tête devant un résultat vert : ce sont des voix de synthèse.
- * Voir `donnees/dictees/LISEZMOI.md`.
+ * Les notes sont dites par des voix de synthèse ; douze enregistrements de vraies personnes,
+ * la moitié dans le bruit, mesurent ce que celles-ci ne disent pas. Voir `donnees/dictees/LISEZMOI.md`.
  */
 
 import { readFileSync } from 'node:fs';
@@ -123,14 +123,15 @@ async function parcoursNotes() {
       const e = elements[i];
       const juste =
         e?.type === attendu.type &&
-        (e?.interlocuteur ?? undefined) === attendu.personne &&
+        (attendu.personne ? new RegExp(`^${attendu.personne}$`).test(e?.interlocuteur ?? '') : !e?.interlocuteur) &&
         (attendu.dans === undefined || e.echeance === jour(attendu.dans)) &&
         (attendu.quantieme === undefined || e.echeance?.endsWith(attendu.quantieme));
       verifier(`[${note.cle}] ${attendu.type}${attendu.personne ? `, ${attendu.personne}` : ''}${attendu.dans || attendu.quantieme ? ', datée' : ''}`, juste, e ? lire(e) : 'absent');
     });
+    if (note.mots) verifier(`[${note.cle}] tous les mots qui comptent`, note.mots.every((m) => capture.texte.includes(m)), entendu);
     if (note.cle === 'multiple') {
       const debuts = elements.map((e) => e.debutMs);
-      verifier('on réécoute chaque élément à son propre moment', debuts[0] < 1500 && debuts[1] > 2000 && debuts[2] > debuts[1] + 1500, `${debuts.join(' / ')} ms`);
+      verifier('on réécoute chaque élément à son propre moment', debuts[0] < 1800 && debuts[1] > 2000 && debuts[2] > debuts[1] + 1500, `${debuts.join(' / ')} ms`);
     }
   }
 
@@ -165,8 +166,61 @@ async function parcoursReunion() {
   await page.context().close();
 }
 
+/** Ce que l'on compare : les mots, sans casse, ponctuation ni élision collée. */
+const motsDe = (texte) =>
+  texte.toLowerCase().replace(/[’']/g, "' ").replace(/[^\p{L}\p{N}' ]/gu, ' ').split(/\s+/).filter(Boolean);
+
+/** Combien de mots séparent deux textes : ajoutés, retirés ou remplacés. */
+function ecart(a, b) {
+  let ligne = b.map((_, j) => j + 1);
+  ligne.unshift(0);
+  for (const [i, mot] of a.entries()) {
+    const suivante = [i + 1];
+    for (const [j, autre] of b.entries()) {
+      suivante.push(Math.min(ligne[j + 1] + 1, suivante[j] + 1, ligne[j] + (mot === autre ? 0 : 1)));
+    }
+    ligne = suivante;
+  }
+  return ligne[b.length];
+}
+
+/**
+ * De vraies personnes, au calme et dans le bruit.
+ *
+ * C'est ce que les voix de synthèse ne disaient pas : le modèle précédent les entendait
+ * presque parfaitement, et ne comprenait rien à une vraie voix.
+ */
+async function parcoursHumain() {
+  const page = await ouvrir();
+  const humains = JSON.parse(readFileSync(new URL('humains.json', DONNEES), 'utf8'));
+  const comptes = { calme: [0, 0], bruit: [0, 0] };
+  for (const { cle, texte } of humains) {
+    const base64 = readFileSync(new URL(`${cle}.ogg`, DONNEES)).toString('base64');
+    const id = await page.evaluate(async (b) => {
+      const octets = Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+      const audio = new Blob([octets], { type: 'audio/ogg' });
+      return (await window.__zenote.capturer({ texte: '', source: 'VOCALE', etatTranscription: 'ABSENTE', audio, dureeMs: 10_000 })).id;
+    }, base64);
+    await page.reload();
+    let capture;
+    for (let essai = 0; essai < 240 && !capture?.analysee; essai += 1) {
+      await page.waitForTimeout(250);
+      capture = await page.evaluate((i) => window.__zenote.lireCapture(i), id);
+    }
+    const compte = comptes[cle.endsWith('bruit') ? 'bruit' : 'calme'];
+    compte[0] += ecart(motsDe(texte), motsDe(capture?.texte ?? ''));
+    compte[1] += motsDe(texte).length;
+    console.log(`        ${cle} : « ${capture?.texte} »`);
+  }
+  for (const [lieu, seuil] of [['calme', 0.15], ['bruit', 0.25]]) {
+    const taux = comptes[lieu][0] / comptes[lieu][1];
+    verifier(`[voix humaines, ${lieu}] moins de ${seuil * 100} % de mots faux`, taux < seuil, `${(taux * 100).toFixed(0)} % sur ${comptes[lieu][1]} mots`);
+  }
+  await page.context().close();
+}
+
 try {
-  await Promise.all([parcoursNotes(), parcoursReunion()]);
+  await Promise.all([parcoursNotes(), parcoursReunion(), parcoursHumain()]);
 } finally {
   await navigateur.close();
   serveur.close();

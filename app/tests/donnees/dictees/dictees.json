@@ -1,7 +1,11 @@
 [
+ {"cle":"souma","voix":"siwis","phrases":["Dire à Souma que demain elle doit monter des meubles."],
+  "attendu":[{"type":"TACHE","personne":"S(ou|u|oo)m+ah?","dans":1}],"mots":["demain","monter","meubles"]},
+ {"cle":"souma-bruit","voix":"upmc","bruit":5,"phrases":["Dire à Souma que demain elle doit monter des meubles."],
+  "attendu":[{"type":"TACHE","personne":"S(ou|u|oo)m+ah?","dans":1}],"mots":["demain","monter","meubles"]},
  {"cle":"multiple","voix":"siwis","phrases":["Rappeler Sophie demain matin pour le devis.","Réserver la salle pour le séminaire.","Et prévenir Julien du changement."],
   "attendu":[{"type":"TACHE","personne":"Sophie","dans":1},{"type":"TACHE"},{"type":"TACHE","personne":"Julien"}]},
- {"cle":"hesitation","voix":"upmc","phrases":["Il faut que je rappelle… Nathalie… pour le contrat de maintenance."],
+ {"cle":"hesitation","voix":"siwis","phrases":["Il faut que je rappelle… Nathalie… pour le contrat de maintenance."],
   "attendu":[{"type":"TACHE","personne":"Nathalie"}]},
  {"cle":"attente","voix":"upmc","phrases":["Thomas doit m'envoyer les plans demain."],
   "attendu":[{"type":"ATTENTE","personne":"Thomas","dans":1}]},
@@ -17,5 +21,5 @@
   ["siwis","Pour la livraison, il faut relancer le fournisseur."],["upmc","Je m'en occupe demain matin."],
   ["siwis","Je dois préparer le budget pour vendredi, sinon la banque bloque le dossier."],["siwis","Nathalie doit nous rendre les plans lundi."],
   ["siwis","Alors on décale le démarrage au quinze janvier."],["upmc","Il faut aussi réserver la salle."],["siwis","C'est déjà fait."],["upmc","Merci à tous, bonne journée."]],
-  "elementsMin":6,"elementsMax":10,"motsMax":25,"personnes":["Nathalie"]}
+  "elementsMin":7,"elementsMax":10,"motsMax":25,"personnes":["Nathalie"]}
 ]

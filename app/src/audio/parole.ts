@@ -1,11 +1,11 @@
 /**
  * De la suite de mots rendue par le moteur vocal à un texte qui se lit et s'analyse.
  *
- * Le moteur rend des mots en minuscules, sans ponctuation, avec l'heure de chacun.
- * Recollés d'une traite, trois choses à faire devenaient un seul élément, une réunion
- * entière aussi, et personne n'était jamais reconnu.
+ * Le moteur ponctue, mais pas toujours : une dictée hésitante ressort souvent d'une traite,
+ * et trois choses à faire devenaient un seul élément. Ce module complète, à partir de
+ * l'heure de chaque mot, ce que le moteur n'a pas posé.
  *
- * Ce module ne pose que des points et des majuscules. Il n'ajoute, ne retire et ne
+ * Il ne touche qu'aux points, aux virgules et aux majuscules. Il n'ajoute, ne retire et ne
  * remplace aucun mot (spec `dictee` — « Phrases retrouvées dans la parole »).
  *
  * ## Une pause ne fait pas une phrase
@@ -46,13 +46,11 @@ export interface ParoleMiseEnForme {
 /**
  * En dessous de quoi un mot est tenu pour mal entendu.
  *
- * Le moteur rend une confiance par mot, entre 0 et 1, et met 1 sur la plupart des
- * mots qu'il reconnaît franchement. Le seuil est donc haut : ce qu'on cherche à
- * attraper n'est pas le mot moyennement sûr, c'est celui que le moteur a proposé
- * faute de mieux. Trop bas, plus rien ne serait signalé ; trop haut, tout le
- * serait, et le marquage ne voudrait plus rien dire.
+ * Mesuré sur 951 mots de voix humaines dans le bruit : sous ce seuil, deux mots sur trois
+ * sont faux, et plus de la moitié des mots faux sont attrapés. Plus haut, on ferait
+ * confirmer surtout des mots justes.
  */
-const SEUIL_MOT_SUR = 0.8;
+const SEUIL_MOT_SUR = 0.4;
 
 /** Le silence, en secondes, en deçà duquel aucune phrase ne se termine. */
 export const PAUSE_DE_PHRASE = 0.5;
@@ -128,6 +126,7 @@ function commence(suite: string[], pause: number): boolean {
 
 /** Vrai si la phrase se termine avant le mot de ce rang. */
 function finitAvant(mots: MotEntendu[], rang: number): boolean {
+  if (clos(mots[rang - 1].mot)) return false;
   const pause = mots[rang].debut - mots[rang - 1].fin;
   if (pause < PAUSE_DE_PHRASE) return false;
   let avant = rang - 1;
@@ -138,6 +137,39 @@ function finitAvant(mots: MotEntendu[], rang: number): boolean {
   let fin = rang + 1;
   while (fin < mots.length && fin < rang + 12 && mots[fin].debut - mots[fin - 1].fin < 1.5) fin += 1;
   return commence(mots.slice(rang, fin).map((m) => m.mot), pause);
+}
+
+/** Vrai si ce mot porte déjà la ponctuation qui finit une phrase. */
+const clos = (mot: string) => /[.!?…]$/.test(mot);
+
+/** Ce qui, en tête, complète la phrase d'avant plutôt que d'en ouvrir une. */
+const COMPLEMENTS = new Set('avant apres pour avec sans dans chez depuis pendant de du des d a au aux sur sinon parce qui que qu dont car'.split(' '));
+
+/**
+ * Vrai si le point posé par le moteur coupe une phrase en deux.
+ *
+ * On cherche ses mots, le moteur croit la phrase finie : « Vérifier l'assurance. Avant le
+ * douze janvier. » L'échéance n'appartenait plus à rien. Un complément suivi d'un sujet
+ * (« Pour la livraison, il faut… ») ouvre bien une phrase ; « sinon » jamais.
+ */
+function pointDeTrop(mots: string[], rang: number): boolean {
+  if (!/\.$/.test(mots[rang - 1])) return false;
+  // « Je rappelle. Nathalie pour le contrat. » : la phrase d'avant attend encore son mot.
+  const avant = queue(mots[rang - 1]);
+  if (ATTEND_UNE_SUITE.has(avant)) return true;
+  if (
+    ANNONCE_UNE_PERSONNE.has(avant) &&
+    PAR_FORME.has(plier(mots[rang])) &&
+    !SUITE_DE_SUJET.test(mots[rang + 1] ?? '')
+  ) return true;
+  const debut = tete(mots[rang]);
+  if (!COMPLEMENTS.has(debut)) return false;
+  if (debut === 'sinon') return true;
+  for (const mot of mots.slice(rang + 1, rang + 12)) {
+    if (SUJETS.has(tete(mot)) || actionEnTete([mot]) !== null) return false;
+    if (clos(mot)) return true;
+  }
+  return true;
 }
 
 /** La graphie d'un prénom, si ce mot en est un à cette place ; sinon le mot tel quel. */
@@ -188,13 +220,17 @@ export function mettreEnForme(
 
   for (const [rang, { confiance, debut }] of entendus.entries()) {
     const coupe = rang > 0 && finitAvant(entendus, rang);
-    const enTete = rang === 0 || coupe;
-    if (coupe) texte += '.';
+    const recolle = rang > 0 && pointDeTrop(corriges, rang);
+    if (recolle) texte = texte.slice(0, -1);
+    const enTete = rang === 0 || coupe || (!recolle && clos(corriges[rang - 1]));
+    if (coupe) texte = `${texte.replace(/,$/, '')}.`;
     if (texte !== '') texte += ' ';
     const debutCar = texte.length;
     if (enTete) reperes.push({ car: debutCar, ms: Math.round(debut * 1000) });
 
     let mot = prenom(corriges, rang, enTete, autres);
+    // Le moteur remet parfois une majuscule après une hésitation : « prévenir Julien Du… ».
+    if (!enTete && ((recolle && COMPLEMENTS.has(plier(mot))) || ATTEND_UNE_SUITE.has(plier(mot))) && /^\p{Lu}\p{Ll}*$/u.test(mot)) mot = mot.toLowerCase();
     if (enTete) mot = mot.charAt(0).toUpperCase() + mot.slice(1);
     texte += mot;
     if (confiance >= SEUIL_MOT_SUR) continue;
@@ -205,6 +241,6 @@ export function mettreEnForme(
     if (dernier && dernier.finCar >= debutCar - 1) dernier.finCar = texte.length;
     else passagesIncertains.push({ debutCar, finCar: texte.length });
   }
-  if (reperes.length > 1) texte += '.';
+  if (reperes.length > 1 && !clos(texte)) texte = `${texte.replace(/,$/, '')}.`;
   return { texte, passagesIncertains, reperes };
 }
