@@ -99,6 +99,14 @@ function decharger(): void {
   moteurEnCours = null;
 }
 
+/** Transcriptions en cours : le moteur ne se coupe pas sous elles. */
+let enTravail = 0;
+
+/** Rend la mémoire du moteur rapide, sauf s'il travaille. */
+export function dechargerMoteur(): void {
+  if (enTravail === 0) decharger();
+}
+
 /** Programme le déchargement du modèle après la période de repos. */
 function programmerDechargement(): void {
   clearTimeout(minuterieDechargement);
@@ -199,6 +207,8 @@ export interface Transcription {
   passagesIncertains: PassageIncertain[];
   /** Le début de chaque phrase dans l'enregistrement. */
   reperes?: RepereAudio[];
+  /** Les mots tels qu'entendus, pour une seconde écoute. */
+  mots?: MotEntendu[];
 }
 
 /**
@@ -218,6 +228,22 @@ export async function transcrireAudio(
   { noms = [], reprise, surAvancement }: OptionsTranscription = {},
 ): Promise<Transcription> {
   if (!transcriptionLocaleDisponible()) throw new MoteurIndisponible();
+  enTravail += 1;
+  try {
+    return await transcrireSignal(blob, surPartiel, lexique, noms, reprise, surAvancement);
+  } finally {
+    enTravail -= 1;
+  }
+}
+
+async function transcrireSignal(
+  blob: Blob,
+  surPartiel: ((texte: string) => void) | undefined,
+  lexique: Correction[],
+  noms: readonly string[],
+  reprise: OptionsTranscription['reprise'],
+  surAvancement: OptionsTranscription['surAvancement'],
+): Promise<Transcription> {
   const [moteur, signal] = await Promise.all([chargerModele(), decoderEnSignal(blob).then(remonter)]);
   const depart = Math.min(signal.length, Math.round((reprise?.jusquaS ?? 0) * FREQUENCE));
   const decalage = depart / FREQUENCE;
@@ -290,7 +316,7 @@ export async function transcrireAudio(
     await ecriture;
 
     programmerDechargement();
-    return mettreEnForme(mots, lexique, noms);
+    return { ...mettreEnForme(mots, lexique, noms), mots };
   } catch (erreur) {
     // Un moteur qui a échoué ne resservira pas : le suivant repart d'une mémoire neuve.
     decharger();

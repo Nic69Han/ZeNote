@@ -74,6 +74,14 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
 
+      # Le modèle de la seconde écoute (207 Mo) se télécharge à la construction : une fois.
+      - name: Mettre le modèle précis en cache
+        if: steps.presence.outputs.presente == 'oui'
+        uses: actions/cache@v4
+        with:
+          path: app/public/modeles/precis-v1
+          key: modele-precis-${{ hashFiles('app/scripts/modele-precis.mjs') }}
+
       - name: Installer les dépendances
         if: steps.presence.outputs.presente == 'oui'
         working-directory: app
@@ -114,6 +122,12 @@ jobs:
         if: steps.presence.outputs.presente == 'oui'
         working-directory: app
         run: node tests/dictee.mjs
+
+      # L'usage d'origine : tri automatique, seconde écoute, rappels application fermée.
+      - name: Vérification aide-mémoire
+        if: steps.presence.outputs.presente == 'oui'
+        working-directory: app
+        run: node tests/aide-memoire.mjs
 
       - name: Conserver les captures d'écran
         if: always() && steps.presence.outputs.presente == 'oui'

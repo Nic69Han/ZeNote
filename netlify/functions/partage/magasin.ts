@@ -25,7 +25,7 @@ export interface Magasin {
   lister(prefixe: string): Promise<string[]>;
 }
 
-export const NOMS_MAGASINS = ['comptes', 'cles', 'defis', 'sessions', 'invitations', 'usage', 'meta'] as const;
+export const NOMS_MAGASINS = ['comptes', 'cles', 'defis', 'sessions', 'invitations', 'usage', 'meta', 'rappels'] as const;
 export type NomMagasin = (typeof NOMS_MAGASINS)[number];
 export type Magasins = Record<NomMagasin, Magasin>;
 

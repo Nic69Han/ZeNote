@@ -24,6 +24,7 @@ export async function fonctionsLocales({ origine, codeFondateur, fournisseur }) 
         "export { magasinsEnMemoire } from './partage/magasin.ts';",
         "export { traiter } from './analyser/traitement.ts';",
         "export { creerIdentification } from './analyser/compte.ts';",
+        "export { traiterRappels, envoyerRappels } from './rappels/traitement.ts';",
         "export { creerQuota } from './analyser/quota.ts';",
       ].join('\n'),
       resolveDir: FONCTIONS,
@@ -42,7 +43,21 @@ export async function fonctionsLocales({ origine, codeFondateur, fournisseur }) 
 
   const magasins = f.magasinsEnMemoire();
   const journal = [];
+  /** Ce que les services de notification auraient reçu. */
+  const sonneries = [];
+  const cloche = {
+    magasin: magasins.rappels,
+    origineAutorisee: (o) => o === origine,
+    contact: origine,
+    appeler: async (adresse, options) => {
+      sonneries.push({ adresse, corps: options.body });
+      return new Response(null, { status: 201 });
+    },
+  };
   return {
+    sonneries,
+    rappels: (requete) => f.traiterRappels(requete, cloche),
+    envoyerRappels: (maintenant) => f.envoyerRappels({ ...cloche, maintenant: () => maintenant }),
     magasins,
     journal,
     compte: (requete) =>

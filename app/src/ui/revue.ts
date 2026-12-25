@@ -7,6 +7,7 @@
  * (`core/regles.ts`), jamais d'un tri refait ici.
  */
 
+import { douteDe, rangement } from '../services/tri.ts';
 import {
   relancesObjets,
   revueObjets,
@@ -159,6 +160,9 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
   let demonte = false;
 
   /** Libère tous les lecteurs posés jusqu'ici. Idempotent. */
+  /** Tri automatique allumé : accepter suffit, le moment se choisit tout seul. */
+  let triAuto = true;
+
   function libererLecteurs(): void {
     for (const lecteur of lecteurs) lecteur.demonter();
     lecteurs.length = 0;
@@ -314,7 +318,9 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
     // Chaque rendu repose de nouveaux lecteurs : sans cette libération, décider dix
     // éléments laisserait dix enregistrements accrochés en mémoire.
     libererLecteurs();
-    const sphere = (await lireReglages()).filtreSphere;
+    const reglages = await lireReglages();
+    triAuto = reglages.triAutomatique;
+    const sphere = reglages.filtreSphere;
     const tous = await listerElements();
     const elements = filtrerParSphere(tous, sphere);
     const captures = await listerCaptures();
@@ -362,11 +368,7 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
     const section = el(
       'section',
       { class: 'ecran ecran--revue', 'aria-labelledby': 'titre-revue' },
-      el('h1', { id: 'titre-revue', class: 'ecran__titre', texte: 'La Revue' }),
-      el('p', {
-        class: 'ecran__sous-titre',
-        texte: 'Une fois par jour. Un geste par élément.',
-      }),
+      el('h1', { id: 'titre-revue', class: 'ecran__titre', texte: 'À vérifier' }),
     );
 
     // Les captures en souffrance passent avant tout le reste : ce sont des dépôts
@@ -929,7 +931,7 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
     await majCapture(capture.id, { texte, etatTranscription: 'OK', analysee: false });
     const produits = await traiterFileAnalyse(jour);
     annoncer(
-      produits > 0 ? 'Capture reprise : elle est dans la Revue.' : 'Capture reprise.',
+      produits > 0 ? 'Capture reprise : elle est ci-dessous.' : 'Capture reprise.',
     );
     await rendre();
   }
@@ -1285,8 +1287,9 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
       etatTranscription: 'OK',
       analysee: false,
       passagesIncertains: [],
+      motsARelire: undefined,
     });
-    await traiterFileAnalyse(jour);
+    await traiterFileAnalyse();
     annoncer(
       apprises.length > 0
         ? 'Corrigé. Ces mots seront transcrits ainsi la prochaine fois.'
@@ -1528,6 +1531,7 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
     const zonePlan = el('div', { class: 'plan', hidden: true });
     const zoneAjustement = el('div', { class: 'ajustement', hidden: true });
 
+    const doute = triAuto ? douteDe(e as ElementStocke, capture, negationBloquante) : null;
     zoneActions.append(
       bouton('Accepter', 'bouton--accepter', () => {
         // Une négation perdue ne s'accepte pas sans avoir lu la phrase entière : on
@@ -1538,7 +1542,9 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
           (blocOmission?.querySelector('.omission__confirmer') as HTMLButtonElement | null)?.focus();
           return;
         }
-        if (actionnable(e.type) && !e.planDeclencheur) {
+        if (triAuto) {
+          void decider(e, rangement(e, maintenantLocal()), 'C’est rangé.');
+        } else if (actionnable(e.type) && !e.planDeclencheur) {
           zonePlan.hidden = false;
           // Le champ du premier geste quand il est demandé, sinon le premier déclencheur.
           (
@@ -1553,10 +1559,7 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
       bouton('Ajuster', 'bouton--ajuster', () => {
         zoneAjustement.hidden = !zoneAjustement.hidden;
       }),
-      bouton('Reporter', 'bouton--reporter', () => {
-        annoncer('Reporté à la prochaine Revue.');
-        ligne.classList.add('entree--reportee');
-      }),
+      // « Reporter » ne faisait que griser la ligne : ne rien décider suffit, elle reste là.
       bouton('Un jour', 'bouton--unjour', () => {
         void decider(e, { verdict: 'UN_JOUR' }, 'Classé « un jour ».');
       }),
@@ -1592,6 +1595,7 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
     const ecouter = reecoute(e, source);
     const question = questionDeReference(e);
     ligne.append(
+      ...(doute && !negationBloquante ? [el('p', { class: 'entree__doute', texte: doute })] : []),
       badges,
       el('p', { class: 'entree__texte' }, dit(passage, { intro })),
       ...(blocOmission ? [blocOmission] : []),
@@ -1905,9 +1909,7 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
       type: 'button',
       texte: 'Enregistrer la correction',
       onclick: () => {
-        void decider(
-          e,
-          {
+        const correction: Partial<ElementStocke> = {
             type: type.value as ElementJson['type'],
             typeConfiance: 1,
             echeance: echeance.value || null,
@@ -1923,7 +1925,12 @@ export async function montrerRevue(racine: HTMLElement): Promise<() => void> {
             dureeIndice: dureeChoisie.value ? 'fixée à la main' : null,
             critique: critique.checked,
             corrigeParHumain: true,
-          },
+            // L'heure allait avec la date qu'on vient de changer.
+            ...((echeance.value || null) === (e.echeance ?? null) ? {} : { heure: null }),
+        };
+        void decider(
+          e,
+          triAuto ? { ...correction, ...rangement({ ...e, ...correction }, maintenantLocal()) } : correction,
           'Correction enregistrée.',
         );
       },

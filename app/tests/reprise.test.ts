@@ -152,7 +152,7 @@ describe('Reprise marquée', () => {
 });
 
 describe('Envoyer en Revue', () => {
-  it('« Garder pour la Revue » efface le marquage et remet la note dans la file', async () => {
+  it('« Garder à vérifier » efface le marquage et remet la note dans la file', async () => {
     const note = await poser();
     await analyserCapture(note, JOUR);
     expect((await lireCapture(note.id))?.analysee).toBe(true);

@@ -35,6 +35,8 @@ import {
   rythme,
 } from '../services/retenue.ts';
 import { diagnostiquer, enTexte } from '../audio/diagnostic.ts';
+import { blocCloche } from './cloche.ts';
+import { blocPrenoms, blocRelecture, blocTri } from './reglages-aide.ts';
 import { blocDelestage } from './reglages-delestage.ts';
 import { activerChiffrement, desactiverChiffrement } from '../securite/activation.ts';
 import {
@@ -154,19 +156,18 @@ function faits(coffre: EtatCoffre, analyseDistante: boolean, connecte = false): 
     detail:
       'La transcription tourne ici, dans cet onglet : un moteur de reconnaissance vocale ' +
       'embarqué (sherpa-onnx, en WebAssembly) et le modèle français Kroko (Banafo, licence ' +
-      'CC BY-SA), téléchargés une fois — 82 Mo — puis gardés en cache. Ce que vous dictez ne part pas chez un service de ' +
+      'CC BY-SA), téléchargés une fois — 82 Mo — puis gardés en cache. Une seconde écoute, plus précise, ' +
+      'utilise Canary 180M Flash (NVIDIA, licence CC BY 4.0), sur l’appareil aussi. Ce que vous dictez ne part pas chez un service de ' +
       'reconnaissance. ZeNote n’utilise plus la reconnaissance vocale du navigateur, qui ' +
       'sur Chrome passe, elle, par un service distant de l’éditeur.',
   },
   {
-    rassurant: false,
-    titre: 'ZeNote ne vous notifiera pas quand elle est fermée.',
+    rassurant: true,
+    titre: 'Un rappel ne dit rien de vos notes.',
     detail:
-      'Une page web ne se réveille pas seule : pour vous prévenir application fermée, ' +
-      'il faudrait un serveur qui lui pousse un message, et ZeNote n’en a pas pour ' +
-      'cela. Vos rappels vous attendent donc à votre retour — regroupés en une seule ' +
-      'fois — au lieu d’arriver pendant votre absence. C’est une limite de la forme ' +
-      'choisie, pas un oubli.',
+      'Rappels éteints, rien ne sort. Allumés, le serveur de ZeNote garde deux choses : ' +
+      'l’adresse de notification que votre navigateur donne à cet appareil, et les heures où ' +
+      'sonner. Il ne sait pas pourquoi il sonne, et la notification ne le dit pas.',
   },
   {
     rassurant: true,
@@ -224,6 +225,10 @@ export async function montrerReglages(vue: HTMLElement): Promise<void> {
       }),
       // Sans compte, rien ne part, quel que soit le réglage enregistré : le bloc le dit.
       blocPerimetre(coffre, reglages.analyseDistante && compte.connecte, compte.connecte),
+      blocCloche(reglages),
+      blocTri(reglages),
+      blocPrenoms(),
+      blocRelecture(reglages),
       blocAgenda(agenda),
       blocCompte(compte),
       blocAnalyseDistante(reglages),

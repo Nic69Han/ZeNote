@@ -6,6 +6,11 @@
  * capture restant lisible et réanalysable.
  */
 
+import { repererMoment } from '../analyse/heures.ts';
+import type { MotEntendu } from '../audio/parole.ts';
+import { relecturePrete, relire } from '../audio/relecturePrecise.ts';
+import { prenomsDe } from './prenoms.ts';
+import { aSuivre, rangerCapture } from './tri.ts';
 import { ancrer, candidats, identifiant } from '../analyse/index.ts';
 import { analyserADistance, reecrire, type IssueAnalyseDistante } from '../analyse/distante.ts';
 import { peutTransmettre } from '../analyse/transmission.ts';
@@ -19,6 +24,7 @@ import type {
   AgendaDeCapture,
   Capture,
   CaptureAEcrire,
+  ElementStocke,
   EtatTranscription,
   SourceCapture,
 } from '../stockage/depot.ts';
@@ -27,10 +33,13 @@ import {
   assemblerEnregistrement,
   capturesAAnalyser,
   capturesATranscrire,
+  elementsDeCapture,
   enregistrementsInacheves,
   enregistrerCapture,
+  lireCapture,
   lireLexique,
   lireReglages,
+  listerCaptures,
   majCapture,
   remplacerElements,
   supprimerMorceaux,
@@ -122,7 +131,9 @@ export type AnalyseDistante = (passages: string[]) => Promise<IssueAnalyseDistan
  */
 export async function analyserCapture(
   capture: Capture,
-  jour = aujourdhui(),
+  // « Demain » se compte depuis le jour où on l'a dit, pas depuis celui de l'analyse : une
+  // note du soir transcrite le lendemain se décalait d'un jour.
+  jour = aujourdhui(new Date(capture.creeLe)),
   distant: AnalyseDistante = analyserADistance,
   connecte: () => boolean = compteConnecte,
 ): Promise<number> {
@@ -152,8 +163,25 @@ export async function analyserCapture(
     if (issue.issue === 'COMPTE_REQUIS') await marquerDeconnecte();
   }
 
-  const { elements } = ancrer(capture.texte, proposes, capture.passagesIncertains ?? []);
+  // L'heure dite, ou le « dans une heure » qui dépend du moment où l'on a parlé.
+  const moments = new Map<string, string>();
+  const dit = new Date(capture.creeLe);
+  proposes = proposes.map((e) => {
+    const passage = capture.texte.slice(e.debutCar, e.finCar);
+    const moment = aSuivre(e.type) || e.echeance ? repererMoment(passage, e.echeance ?? null, dit) : null;
+    if (!moment) return e;
+    moments.set(e.id, moment.heure);
+    return e.echeance === moment.date
+      ? e
+      : { ...e, echeance: moment.date, echeanceConfiance: 0.8, echeanceIndice: `vers ${moment.heure}`, horizon: null };
+  });
+
+  const ancrage = ancrer(capture.texte, proposes, capture.passagesIncertains ?? []);
+  const elements: ElementStocke[] = ancrage.elements.map((e) =>
+    moments.has(e.id) ? { ...e, heure: moments.get(e.id) } : e,
+  );
   await remplacerElements(capture.id, elements);
+  await rangerCapture(capture.id);
   await majCapture(capture.id, { analysee: true, repliAnalyse });
   return elements.length;
 }
@@ -283,9 +311,78 @@ export async function transcrireCapture(
     essaisTranscription: (capture.essaisTranscription ?? 0) + 1,
     passagesIncertains: rendu.passagesIncertains,
     reperes: rendu.reperes,
+    // Une réunion est trop longue pour la relecture ; une note courte la mérite.
+    ...(relisible(capture) && rendu.texte && rendu.mots ? { motsARelire: rendu.mots } : {}),
     ...(longue ? { transcriptionEnCours: undefined } : {}),
   });
   return rendu.texte !== '';
+}
+
+/** Durée au-delà de laquelle une note n'est pas relue : le téléphone y passerait trop de temps. */
+const RELECTURE_MAX_MS = 120_000;
+
+function relisible(capture: Capture): boolean {
+  return !capture.reunion && !capture.reprise && (capture.dureeMs ?? 0) <= RELECTURE_MAX_MS;
+}
+
+/** Le second moteur, tel que la file l'appelle. Remplaçable dans les tests. */
+export interface Relecture {
+  prete: () => Promise<boolean>;
+  relire: (audio: Blob, mots: MotEntendu[]) => Promise<MotEntendu[]>;
+}
+
+let relectureEnCours: Promise<number> | null = null;
+
+/**
+ * Relit les notes récentes avec le modèle précis, et refait l'analyse de celles qui changent.
+ *
+ * Rien n'est touché dès qu'une personne est intervenue — texte corrigé, élément décidé ou
+ * fait : une seconde écoute ne reprend pas la main sur quelqu'un.
+ *
+ * @returns le nombre de notes dont le texte a changé.
+ */
+export function relireNotes(moteur: Relecture = { prete: relecturePrete, relire }): Promise<number> {
+  relectureEnCours ??= (async () => {
+    let changees = 0;
+    try {
+      if ((await assurerCoffreCharge()) === 'VERROUILLE') return 0;
+      const enAttente = (await listerCaptures()).filter((c) => c.motsARelire);
+      if (enAttente.length === 0 || !(await lireReglages()).relecturePrecise || !(await moteur.prete())) return 0;
+      const lexique = await lireLexique();
+      const noms = [...(await nomsDeLAgenda()), ...prenomsDe(lexique)];
+      for (const { id } of enAttente) {
+        const capture = await lireCapture(id);
+        if (!capture?.motsARelire) continue;
+        if (!capture.audio) {
+          await majCapture(id, { motsARelire: undefined });
+          continue;
+        }
+        const mots = await moteur.relire(capture.audio, capture.motsARelire);
+        const actuelle = await lireCapture(id);
+        // Corrigée, effacée ou décidée pendant la relecture : ce qu'une personne a fait reste.
+        if (!actuelle?.motsARelire) continue;
+        const decidee = (await elementsDeCapture(id)).some(
+          (e) => e.corrigeParHumain || e.faitLe || e.triRefuse || (e.verdict !== 'EN_ATTENTE' && !e.rangeLe),
+        );
+        const relu = mettreEnForme(mots, lexique, noms);
+        if (decidee || relu.texte === '') {
+          await majCapture(id, { motsARelire: undefined });
+          continue;
+        }
+        const change = relu.texte !== actuelle.texte;
+        await majCapture(id, { ...relu, motsARelire: undefined, analysee: false });
+        if (change) changees += 1;
+        await traiterFileAnalyse();
+      }
+    } catch {
+      // Modèle injoignable, mémoire refusée : la première écoute reste, et l'on réessaiera
+      // à la prochaine ouverture.
+    } finally {
+      relectureEnCours = null;
+    }
+    return changees;
+  })();
+  return relectureEnCours;
 }
 
 /** Les prénoms des participants de l'agenda importé : ceux que l'on cite le plus. */
@@ -329,10 +426,16 @@ export function traiterFileTranscription(
       // Lu une fois pour toute la file : il ne change pas pendant qu'elle tourne, et
       // le relire par capture ferait un aller-retour chiffré par enregistrement.
       const lexique = await lireLexique();
-      const noms = await nomsDeLAgenda();
-      for (const capture of await capturesATranscrire()) {
+      const noms = [...(await nomsDeLAgenda()), ...prenomsDe(lexique)];
+      // Relue après chaque passage : une note dictée pendant que la précédente se
+      // transcrit attendait sinon la prochaine ouverture.
+      const vues = new Set<string>();
+      const suivante = async () => (await capturesATranscrire()).find((c) => !vues.has(c.id));
+      for (let capture = await suivante(); capture; capture = await suivante()) {
+        const { id } = capture;
+        vues.add(id);
         const reussi = await transcrireCapture(capture, (audio, _partiel, _lexique, options) =>
-          transcrire(audio, (partiel) => surAvancement?.(capture.id, partiel), lexique, { ...options, noms }),
+          transcrire(audio, (partiel) => surAvancement?.(id, partiel), lexique, { ...options, noms }),
         );
         if (reussi) transcrites += 1;
       }
@@ -346,7 +449,7 @@ export function traiterFileTranscription(
 }
 
 /** Vide la file d'analyse, dans l'ordre de capture. Sûr à rappeler à tout moment. */
-export async function traiterFileAnalyse(jour = aujourdhui()): Promise<number> {
+export async function traiterFileAnalyse(jour?: string): Promise<number> {
   if ((await assurerCoffreCharge()) === 'VERROUILLE') return 0;
   const enAttente = await capturesAAnalyser();
   let produits = 0;

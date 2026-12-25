@@ -16,6 +16,7 @@
  * commencent une. Dans le doute, on ne coupe pas.
  */
 
+import { cleSonore } from './fusion.ts';
 import type { PassageIncertain } from '../core/regles.ts';
 import type { Correction } from '../stockage/depot.ts';
 import { actionEnTete } from '../analyse/formes.ts';
@@ -197,6 +198,20 @@ function prenom(mots: string[], rang: number, enTete: boolean, autres: ReadonlyM
 }
 
 /**
+ * Un prénom de l'entourage, reconnu à l'oreille : « Suma » est « Souma » pour qui en connaît une.
+ *
+ * Seulement sur un mot que le moteur écrit déjà avec une majuscule au milieu d'une phrase,
+ * ou devant ce que fait quelqu'un : un mot ordinaire ne devient jamais un prénom.
+ */
+function deLEntourage(mots: string[], rang: number, enTete: boolean, parSon: ReadonlyMap<string, string>): string {
+  const [, elision = '', nu = '', fin = ''] = /^([ldnjmtsc]['’]|qu['’])?([\p{L}'’-]+)(.*)$/iu.exec(mots[rang]) ?? [];
+  if (!/^\p{Lu}\p{Ll}/u.test(nu)) return mots[rang];
+  if (enTete && !SUITE_DE_SUJET.test(mots[rang + 1] ?? '')) return mots[rang];
+  const connu = parSon.get(cleSonore(nu));
+  return connu ? elision + connu + fin : mots[rang];
+}
+
+/**
  * Met en forme ce que le moteur a entendu.
  *
  * @param lexique les corrections déjà faites à la main, appliquées avant tout le reste
@@ -210,9 +225,11 @@ export function mettreEnForme(
 ): ParoleMiseEnForme {
   // Le lexique s'applique sur les mots, avant que les positions ne soient calculées :
   // réécrire le texte ensuite déplacerait les passages incertains.
-  const corriges = appliquer(mots.map((m) => m.mot), lexique);
+  const corriges = [...appliquer(mots.map((m) => m.mot), lexique)];
   const entendus = mots.map((m, rang) => ({ ...m, mot: corriges[rang] }));
   const autres = new Map(noms.filter((n) => plier(n).length > 2).map((n) => [plier(n), n]));
+
+  const parSon = new Map(noms.map((n) => [cleSonore(n), n] as const).filter(([cle]) => cle.length > 2));
 
   let texte = '';
   const passagesIncertains: PassageIncertain[] = [];
@@ -228,6 +245,7 @@ export function mettreEnForme(
     const debutCar = texte.length;
     if (enTete) reperes.push({ car: debutCar, ms: Math.round(debut * 1000) });
 
+    corriges[rang] = deLEntourage(corriges, rang, enTete, parSon);
     let mot = prenom(corriges, rang, enTete, autres);
     // Le moteur remet parfois une majuscule après une hésitation : « prévenir Julien Du… ».
     if (!enTete && ((recolle && COMPLEMENTS.has(plier(mot))) || ATTEND_UNE_SUITE.has(plier(mot))) && /^\p{Lu}\p{Ll}*$/u.test(mot)) mot = mot.toLowerCase();

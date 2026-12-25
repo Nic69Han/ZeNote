@@ -9,13 +9,17 @@
 
 import './styles/base.css';
 import './styles/ecrans.css';
+import './styles/aide.css';
 import { registerSW } from 'virtual:pwa-register';
 import {
   capturer,
   recupererEnregistrements,
   traiterFileAnalyse,
+  relireNotes,
   traiterFileTranscription,
 } from './services/pipeline.ts';
+import { rangerArriere } from './services/tri.ts';
+import { synchroniserCloche } from './services/cloche.ts';
 import { assurerCoffreCharge, etatCoffre, verrouiller } from './securite/coffre.ts';
 import {
   ecrireReglage,
@@ -63,9 +67,9 @@ type Onglet =
 
 /** Les trois surfaces de la barre du bas : celles d'une journée de travail. */
 const ONGLETS: { cle: Onglet; libelle: string }[] = [
-  { cle: 'capturer', libelle: 'Capturer' },
-  { cle: 'revue', libelle: 'La Revue' },
-  { cle: 'maintenant', libelle: 'Maintenant' },
+  { cle: 'capturer', libelle: 'Dicter' },
+  { cle: 'maintenant', libelle: 'À faire' },
+  { cle: 'revue', libelle: 'À vérifier' },
 ];
 
 /** Les écrans en retrait, atteints depuis l'en-tête. */
@@ -128,15 +132,25 @@ async function demarrer(): Promise<void> {
   const bandeRappels = document.getElementById('rappels') as HTMLElement;
   const retrait = document.getElementById('retrait') as HTMLElement;
   for (const ecran of ECRANS_RETRAIT) {
-    retrait.append(
-      el('a', {
+    const lien = el('a', {
         class: 'retrait__lien',
         href: `#${ecran.cle}`,
         'data-ecran': ecran.cle,
         texte: ecran.libelle,
-      }),
-    );
+      });
+    // Chercher sert tous les jours ; le reste attend dans le menu.
+    if (ecran.cle === 'recherche') retrait.prepend(lien);
+    else basculeTheme.before(lien);
   }
+  const menu = document.getElementById('menu') as HTMLDetailsElement;
+  document.addEventListener('click', (e) => {
+    if (!menu.contains(e.target as Node) || (e.target as Element).closest('a')) menu.open = false;
+  });
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    menu.open = false;
+    menu.querySelector('summary')?.focus();
+  });
 
   basculeTheme.textContent = libelleTheme(reglages.theme);
   basculeTheme.addEventListener('click', () => {
@@ -153,6 +167,11 @@ async function demarrer(): Promise<void> {
    * qu'on l'a quitté.
    */
   let demonterEcran: (() => void) | undefined;
+
+  // Le raccourci « Dicter ». L'adresse est nettoyée aussitôt : recharger la page ne doit pas
+  // rouvrir le micro.
+  let dicterAussitot = new URLSearchParams(location.search).has('dicter');
+  if (dicterAussitot) history.replaceState(null, '', '/#capturer');
 
   async function afficher(): Promise<void> {
     const onglet = (location.hash.replace('#', '') || 'capturer') as Onglet;
@@ -185,7 +204,10 @@ async function demarrer(): Promise<void> {
       return;
     }
 
-    if (valide === 'capturer') demonterEcran = montrerCapturer(vue, reglages);
+    if (valide === 'capturer') {
+      demonterEcran = montrerCapturer(vue, reglages, dicterAussitot);
+      dicterAussitot = false;
+    }
     else if (valide === 'revue') demonterEcran = await montrerRevue(vue);
     else if (valide === 'maintenant') demonterEcran = await montrerMaintenant(vue);
     else if (valide === 'recherche') demonterEcran = await montrerRecherche(vue);
@@ -247,7 +269,16 @@ async function demarrer(): Promise<void> {
     .catch(() => 0)
     .then(() => traiterFileTranscription())
     .catch(() => {})
-    .finally(() => void traiterFileAnalyse());
+    .then(() => traiterFileAnalyse())
+    .then(async () => rangerArriere(await listerCaptures()))
+    .then(() => relireNotes())
+    .catch(() => {})
+    .finally(() => void synchroniserCloche().catch(() => undefined));
+
+  // Un rappel touché alors que l'application est déjà ouverte.
+  navigator.serviceWorker?.addEventListener('message', ({ data }) => {
+    if ((data as { type?: string } | null)?.type === 'zenote-rappel') location.hash = '#maintenant';
+  });
 
   // Ouvrir l'application est une reprise : c'est le point de rupture que le produit
   // sait observer, et donc le moment où les rappels arrivent.
@@ -305,6 +336,7 @@ async function demarrer(): Promise<void> {
       return;
     }
     quitteeA = Date.now();
+    void synchroniserCloche().catch(() => undefined);
     if (etatCoffre() !== 'OUVERT') return;
     verrouEnAttente = window.setTimeout(() => {
       verrouiller();

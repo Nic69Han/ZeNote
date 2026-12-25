@@ -34,6 +34,8 @@ import { annoncer, el, vider } from './dom.ts';
 import { duree, lecteurAudio, type Lecteur } from './lecteur.ts';
 import { deduit, deduitDe, dit, marqueDeduit, passageExact } from './provenance.ts';
 import { gesteDeProposition } from './premier-geste.ts';
+import { quandEtQui } from './resume.ts';
+import { toutesLesChoses } from './toutesLesChoses.ts';
 import { carteReprise, noteARendre } from './reprise.ts';
 
 /**
@@ -128,8 +130,7 @@ export async function montrerMaintenant(racine: HTMLElement): Promise<() => void
     const section = el(
       'section',
       { class: 'ecran ecran--maintenant', 'aria-labelledby': 'titre-maintenant' },
-      el('h1', { id: 'titre-maintenant', class: 'ecran__titre', texte: 'Maintenant' }),
-      el('p', { class: 'ecran__sous-titre', texte: 'Trois choses. Pas une de plus.' }),
+      el('h1', { id: 'titre-maintenant', class: 'ecran__titre', texte: 'À faire' }),
     );
 
     // Spec `reprise` — « Retour après une réunion » : la note posée avant de
@@ -162,6 +163,10 @@ export async function montrerMaintenant(racine: HTMLElement): Promise<() => void
       }
       section.append(liste);
     }
+
+    const montres = new Set([...propositions.map((p) => p.elementId), ...(protege ? [protege.id] : [])]);
+    const reste = await toutesLesChoses(aujourdhui(), montres, () => void rendre());
+    if (reste) section.append(reste);
 
     if (demonte) return;
     racine.append(section);
@@ -334,9 +339,9 @@ export async function montrerMaintenant(racine: HTMLElement): Promise<() => void
       bloc.append(
         el('p', {
           class: 'vide__detail',
-          texte: 'Des captures attendent la Revue. Deux minutes suffisent.',
+          texte: 'Quelques notes demandent votre avis.',
         }),
-        el('a', { class: 'bouton bouton--plein', href: '#revue', texte: 'Ouvrir la Revue' }),
+        el('a', { class: 'bouton bouton--plein', href: '#revue', texte: 'Vérifier' }),
       );
     } else if (ecartes.size > 0) {
       bloc.append(
@@ -456,6 +461,7 @@ export async function montrerMaintenant(racine: HTMLElement): Promise<() => void
       ),
       geste.commencerPar,
       el('p', { class: 'proposition__texte' }, dit(passage, { intro })),
+      element ? el('p', { class: 'proposition__quand', texte: quandEtQui(element, aujourdhui()) || 'Sans date' }) : null,
       // La raison dit ce qui se passe si ce n'est pas fait, jamais un score.
       el('p', { class: 'proposition__raison' }, raisonEnDeuxMorceaux(p, passage, fixeALaMain, intro)),
       source(element, capture),

@@ -41,6 +41,13 @@
   status = 200
   force = true
 
+# Les rappels, application fermée (change `aide-memoire`) : le serveur ne garde que des heures.
+[[redirects]]
+  from = "/api/rappels/*"
+  to = "/.netlify/functions/rappels/:splat"
+  status = 200
+  force = true
+
 # L'application tient en une seule page : toute route inconnue retombe dessus.
 [[redirects]]
   from = "/*"
@@ -64,6 +71,8 @@
     # (429). Allumée par un utilisateur connecté, seul le texte des passages des
     # captures qu'il n'a pas gardées part, vers ce même domaine — jamais l'audio, les
     # dates ni les identifiants. À noter :
+    # si les rappels sont allumés, `/api/rappels` reçoit l'adresse de notification de
+    # l'appareil et des heures, jamais un texte ;
     # l'hébergeur injecte dans la page son propre script de supervision, qui ne
     # fait pas partie de l'application et se désactive dans ses réglages.
     X-Content-Type-Options = "nosniff"

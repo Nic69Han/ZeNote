@@ -78,6 +78,11 @@ async function ouvrir() {
   page.on('pageerror', (e) => verifier('aucune erreur dans la page', false, e.message));
   await page.goto(`http://localhost:${PORT}/`);
   await page.locator('.bouton-capture').waitFor();
+  // Le premier moteur seul, et le tri à la main ; le reste se vérifie dans `aide-memoire.mjs`.
+  await page.evaluate(async () => {
+    await window.__zenote.ecrireReglage('triAutomatique', false);
+    await window.__zenote.ecrireReglage('relecturePrecise', false);
+  });
   return page;
 }
 
@@ -145,6 +150,7 @@ async function parcoursNotes() {
   await page.locator('.nav__lien[data-onglet="maintenant"]').click();
   const maintenant = await page.locator('.proposition', { hasText: /sophie/i }).first().waitFor({ timeout: 5000 }).then(() => true, () => false);
   verifier('« Rappeler Sophie demain », dictée puis acceptée, arrive dans Maintenant', maintenant);
+  await page.locator('.menu__ouvrir').click();
   await page.locator('.retrait__lien[data-ecran="personnes"]').click();
   await page.waitForTimeout(600);
   const gens = await page.locator('main').innerText();

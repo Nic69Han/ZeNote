@@ -74,10 +74,13 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/api\//],
+        // Ce que l'appareil affiche quand un rappel sonne, application fermée.
+        importScripts: ['rappels-sw.js'],
         // Le moteur vocal (11 Mo) et son modèle français (71 Mo) ne sont pas dans la coquille : ils sont téléchargés
         // à la première transcription et gardés ensuite — une seule fois, pas à chaque
         // version de l'application, dont ils ne dépendent pas.
-        globIgnores: ['moteur/**', '**/node_modules/**'],
+        globIgnores: ['moteur/**', 'modeles/**', 'rappels-sw.js', '**/node_modules/**'],
         runtimeCaching: [
           {
             urlPattern: /\/modeles\/.*\.data$/,
@@ -90,11 +93,11 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\/moteur\/v\d+\//,
+            urlPattern: /\/moteur\/(?:precis-)?v\d+\//,
             handler: 'CacheFirst',
             options: {
               cacheName: 'zenote-moteur',
-              expiration: { maxEntries: 4 },
+              expiration: { maxEntries: 9 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
@@ -120,9 +123,9 @@ export default defineConfig({
           { src: 'icone-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
         shortcuts: [
-          { name: 'Capturer', url: '/#capturer' },
-          { name: 'La Revue', url: '/#revue' },
-          { name: 'Maintenant', url: '/#maintenant' },
+          { name: 'Dicter', url: '/?dicter=1' },
+          { name: 'À faire', url: '/#maintenant' },
+          { name: 'À vérifier', url: '/#revue' },
         ],
       },
     }),

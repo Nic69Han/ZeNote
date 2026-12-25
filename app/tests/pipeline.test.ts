@@ -269,6 +269,9 @@ describe('la file', () => {
 });
 
 describe('analyse hybride : locale d’abord, distante pour le type et la sphère', () => {
+  // On compare ici ce que l'analyse déduit ; le rangement qui suit a ses propres tests.
+  beforeEach(() => ecrireReglage('triAutomatique', false));
+
   const JOUR_ANALYSE = '2026-09-12';
   const TEXTE = 'Promis à Claire le planning pour jeudi. Prendre rendez-vous chez le dentiste pour Léa.';
 
