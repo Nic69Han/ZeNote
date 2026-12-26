@@ -62,6 +62,11 @@ function simuler(adressePush) {
   };
   Object.defineProperty(navigator, 'deviceMemory', { get: () => 8 });
 
+  window.__veilles = 0;
+  Object.defineProperty(navigator, 'wakeLock', {
+    value: { request: async () => ((window.__veilles += 1), { release: async () => void (window.__veilles -= 1) }) },
+  });
+
   let abonne = null;
   Object.assign(PushManager.prototype, {
     getSubscription: async () => abonne,
@@ -123,11 +128,13 @@ async function parcoursUsage() {
   await page.locator('.bouton-capture').click();
   await page.waitForTimeout(duree * 1000 + 300);
   verifier('un appui bref suffit : l’enregistrement continue doigt levé', (await page.locator('.bouton-capture').getAttribute('data-etat')) === 'ENREGISTRE');
+  verifier('l’écran reste allumé pendant la dictée', (await page.evaluate(() => window.__veilles)) === 1);
   await photo('aide-2-enregistre');
   await page.locator('.bouton-capture').click();
 
   const compris = page.locator('.journal__ligne').first().locator('.compris__quoi');
   await compris.first().waitFor({ timeout: 60_000 });
+  verifier('et peut s’éteindre ensuite', (await page.evaluate(() => window.__veilles)) === 0);
   verifier('la note dictée se range seule, et le dit', /^✓ À faire · demain · Souma$/.test(await compris.first().innerText()), await compris.first().innerText());
 
   // --- La seconde écoute passe derrière

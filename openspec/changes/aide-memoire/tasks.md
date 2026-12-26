@@ -15,6 +15,7 @@
 ## 3. Écrans
 - [x] 3.1 Appui bref, raccourci « Dicter »
 - [x] 3.2 Menu, « Plus », libellés, « Tout le reste »
+- [x] 3.3 Écran gardé allumé pendant une dictée
 
 ## 4. Transcription
 - [x] 4.1 Second moteur, fusion mesurée sur 96 voix

@@ -14,34 +14,6 @@ import { Enregistreur, type CaptureAudio } from './enregistreur.ts';
 
 let enregistreur: Enregistreur | null = null;
 
-/**
- * L'écran gardé allumé pendant la réunion.
- *
- * Un téléphone qui s'éteint finit par suspendre l'onglet, et l'enregistrement avec. Le
- * navigateur relâche la demande dès que l'application passe en arrière-plan : elle se
- * refait au retour.
- */
-let veille: WakeLockSentinel | null = null;
-
-async function garderAllume(): Promise<void> {
-  try {
-    veille = (await navigator.wakeLock?.request('screen')) ?? null;
-    // La réunion a pu s'arrêter pendant la demande.
-    if (!enregistreur) {
-      await veille?.release();
-      veille = null;
-    }
-  } catch {
-    // Batterie faible, navigateur sans cette fonction : l'enregistrement continue.
-  }
-}
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    if (enregistreur && document.visibilityState === 'visible') void garderAllume();
-  });
-}
-
 /** Vrai quand une réunion est en cours d'enregistrement. */
 export function reunionEnCours(): boolean {
   return enregistreur !== null;
@@ -53,7 +25,6 @@ export async function demarrerReunion(): Promise<boolean> {
   const neuf = new Enregistreur();
   if (!(await neuf.demarrer())) return false;
   enregistreur = neuf;
-  void garderAllume();
   return true;
 }
 
@@ -62,7 +33,5 @@ export async function arreterReunion(): Promise<CaptureAudio | null> {
   if (!enregistreur) return null;
   const encours = enregistreur;
   enregistreur = null;
-  void veille?.release().catch(() => {});
-  veille = null;
   return encours.arreter();
 }

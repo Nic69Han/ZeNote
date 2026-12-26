@@ -35,6 +35,7 @@ import {
   type Reglages,
 } from './stockage/depot.ts';
 import { el, vider } from './ui/dom.ts';
+import { veillerPendantEnregistrement } from './audio/veille.ts';
 import { surEnregistrement } from './audio/enregistreur.ts';
 import { montrerCapturer } from './ui/capturer.ts';
 import { montrerMaintenant } from './ui/maintenant.ts';
@@ -125,6 +126,7 @@ async function demarrer(): Promise<void> {
     }),
   );
   document.body.prepend(voyant);
+  veillerPendantEnregistrement();
   surEnregistrement((enCours) => {
     voyant.hidden = enCours === null;
   });

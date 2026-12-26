@@ -9,6 +9,10 @@ Un appui bref SHALL commencer l'enregistrement et un second le terminer ; un app
 - **WHEN** l'utilisateur touche « Parler » et lève le doigt
 - **THEN** l'enregistrement continue jusqu'à l'appui sur « Terminer »
 
+#### Scenario: Écran du téléphone
+- **WHEN** l'enregistrement dure sans qu'un doigt touche l'écran
+- **THEN** l'écran reste allumé jusqu'à « Terminer »
+
 #### Scenario: Raccourci
 - **WHEN** l'utilisateur touche le raccourci « Dicter » de l'écran d'accueil
 - **THEN** l'enregistrement commence
