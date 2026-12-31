@@ -11,13 +11,21 @@
 import type { ElementJson } from '../core/regles.ts';
 import { filtrerAncrageObjets, type PassageIncertain } from '../core/regles.ts';
 import { normaliser, repererEcheance } from './dates.ts';
-import { decouper, type Passage } from './segments.ts';
+import type { RepereAudio } from '../audio/parole.ts';
+import { actionEnTete } from './formes.ts';
+import type { Passage } from './segments.ts';
+import { passagesDe, sansMomentEnTete, titrer } from './titre.ts';
 import {
   AMORCES_ATTENTE,
   AMORCES_DECISION,
   AMORCES_ENGAGEMENT,
   MOTIF_ENGAGEMENT_ADRESSE,
   MOTIF_ENGAGEMENT_PRONOM,
+  FORMULES_SANS_SUITE,
+  MOTIF_ATTENTE_ENTENDUE,
+  MOTIF_JE_M_EN_CHARGE,
+  MOTIF_LIEU,
+  MOTIF_PERSONNE_DIRECTE,
   MOTIF_RESPONSABLE_SUJET,
   AMORCES_IDEE,
   AMORCES_TACHE,
@@ -82,7 +90,7 @@ export function typerPassageAvecConfiance(passage: string): {
   const t = normaliser(passage);
   const amorce = (type: ElementJson['type']) => ({ type, confiance: CONFIANCE_AMORCE });
 
-  if (contientUn(t, AMORCES_ATTENTE)) return amorce('ATTENTE');
+  if (contientUn(t, AMORCES_ATTENTE) || MOTIF_ATTENTE_ENTENDUE.test(t)) return amorce('ATTENTE');
   if (contientUn(t, AMORCES_DECISION)) return amorce('DECISION');
   if (contientUn(t, AMORCES_ENGAGEMENT)) return amorce('ENGAGEMENT');
   // Une promesse faite à quelqu'un de nommé : le nom s'intercale, et aucune amorce
@@ -93,7 +101,9 @@ export function typerPassageAvecConfiance(passage: string): {
 
   // Verbe d'action à l'infinitif ou conjugué en première personne du futur proche.
   const mots = t.split(/[^a-z']+/);
-  const verbe = mots.some((mot) => VERBES_NORMALISES.includes(mot));
+  const verbe =
+    mots.some((mot) => VERBES_NORMALISES.includes(mot)) ||
+    actionEnTete(passage.split(/[^\p{L}'\u2019-]+/u).filter(Boolean)) !== null;
   const premierePersonne = /\b(je dois|je vais|il faut que je|faudra que je)\b/.test(t);
   if (verbe || premierePersonne) {
     // Une promesse adressée à quelqu'un est un engagement, pas une simple tâche.
@@ -102,6 +112,7 @@ export function typerPassageAvecConfiance(passage: string): {
     }
     return { type: 'TACHE', confiance: CONFIANCE_VERBE };
   }
+  if (MOTIF_JE_M_EN_CHARGE.test(t)) return { type: 'ENGAGEMENT', confiance: CONFIANCE_VERBE };
 
   return { type: 'INFORMATION', confiance: CONFIANCE_DEFAUT };
 }
@@ -212,12 +223,18 @@ export function repererInterlocuteur(
     return { nom: sujet[1], confiance: 0.8 };
   }
 
+  const direct = MOTIF_PERSONNE_DIRECTE.exec(passage);
+  if (direct && !NON_PRENOMS.has(normaliser(premierMot(direct[1])))) {
+    return { nom: nomPropre(direct[1]), confiance: 0.8 };
+  }
+
   const fort = /\b(?:avec|pour|aupr[èe]s de|chez)\s+([A-ZÉÈÊÀÂÇÎÔÛ][\p{L}'\u2019-]{1,}(?:\s+[A-ZÉÈÊÀÂÇÎÔÛ][\p{L}'\u2019-]{1,})?)/u.exec(passage);
   if (fort && !NON_PRENOMS.has(normaliser(premierMot(fort[1])))) {
     return { nom: nomPropre(fort[1]), confiance: 0.8 };
   }
   const faible = /(?:^|[\s,;])(?:[àa]|de|d['\u2019])\s*([A-ZÉÈÊÀÂÇÎÔÛ][\p{L}'\u2019-]{1,}(?:\s+[A-ZÉÈÊÀÂÇÎÔÛ][\p{L}'\u2019-]{1,})?)/u.exec(passage);
-  if (faible && !NON_PRENOMS.has(normaliser(premierMot(faible[1])))) {
+  const lieu = faible ? MOTIF_LIEU.test(passage.slice(0, faible.index + faible[0].indexOf(faible[1]))) : false;
+  if (faible && !lieu && !NON_PRENOMS.has(normaliser(premierMot(faible[1])))) {
     return { nom: nomPropre(faible[1]), confiance: 0.6 };
   }
   return null;
@@ -233,36 +250,38 @@ export function repererSphere(passage: string): ElementJson['sphere'] {
   return null;
 }
 
-/** Met une majuscule initiale sans toucher au reste du passage. */
-function presenter(texte: string): string {
-  const propre = texte.replace(/\s+/g, ' ').trim();
-  return propre.charAt(0).toUpperCase() + propre.slice(1);
-}
-
 function elementDe(
   passage: Passage,
   captureId: string,
   aujourdhui: string,
   dureeMs: number | null,
   longueurTotale: number,
+  reperes: RepereAudio[] = [],
 ): ElementJson {
-  const { type, confiance: typeConfiance } = typerPassageAvecConfiance(passage.texte);
+  const { type, confiance: typeConfiance } = typerPassageAvecConfiance(sansMomentEnTete(passage.texte));
   const echeance = repererEcheance(passage.texte, aujourdhui);
   const poids = evaluerPoids(passage.texte);
   // Seul ce qui se fait a une durée : une information ou une idée n'occupe aucun créneau.
   const duree = type === 'TACHE' || type === 'ENGAGEMENT' ? estimerDuree(passage.texte) : null;
   const interlocuteur = repererInterlocuteur(passage.texte);
 
-  // Position temporelle approchée dans l'audio, au prorata du texte : c'est une
-  // estimation assumée, suffisante pour réécouter le bon moment.
-  const auProrata = (car: number) =>
-    dureeMs === null || longueurTotale === 0 ? null : Math.round((car / longueurTotale) * dureeMs);
+  // Position temporelle dans l'audio. Au prorata du texte entre deux repères connus —
+  // le début de chaque phrase, quand le moteur l'a donné — sinon sur toute la capture :
+  // une estimation assumée, suffisante pour réécouter le bon moment.
+  const auProrata = (car: number) => {
+    if (dureeMs === null || longueurTotale === 0) return null;
+    const bornes = [{ car: 0, ms: 0 }, ...reperes, { car: longueurTotale, ms: dureeMs }];
+    const suivante = bornes.findIndex((b, i) => i > 0 && b.car > car);
+    if (suivante === -1) return dureeMs;
+    const [a, b] = [bornes[suivante - 1], bornes[suivante]];
+    return Math.round(a.ms + ((car - a.car) / (b.car - a.car)) * Math.max(0, b.ms - a.ms));
+  };
 
   return {
     id: identifiant('el'),
     captureId,
     type,
-    texte: presenter(passage.texte),
+    texte: titrer(passage.texte, aujourdhui),
     debutCar: passage.debutCar,
     finCar: passage.finCar,
     debutMs: auProrata(passage.debutCar),
@@ -304,8 +323,15 @@ export function candidats(
   captureId: string,
   aujourdhui: string,
   dureeMs: number | null = null,
+  reperes: RepereAudio[] = [],
 ): ElementJson[] {
-  return decouper(texte).map((p) => elementDe(p, captureId, aujourdhui, dureeMs, texte.length));
+  const passages = passagesDe(texte, aujourdhui);
+  // « Merci », « d'accord » au fil d'une dictée : dits, mais rien à trancher. Seuls dans
+  // leur capture, ils restent : une note ne disparaît pas sans rien laisser.
+  const utiles = passages.filter((p) => !FORMULES_SANS_SUITE.test(normaliser(p.texte)));
+  return (utiles.length > 0 ? utiles : passages).map((p) =>
+    elementDe(p, captureId, aujourdhui, dureeMs, texte.length, reperes),
+  );
 }
 
 /**

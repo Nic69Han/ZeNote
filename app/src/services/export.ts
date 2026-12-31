@@ -178,6 +178,7 @@ const CHAMPS_ELEMENTS: Record<string, string> = {
   debutMs: 'Début du passage dans l’audio, en millisecondes, si connu.',
   finMs: 'Fin du passage dans l’audio, en millisecondes, si connue.',
   echeance: 'Jour d’échéance déduit ou corrigé (AAAA-MM-JJ), ou null.',
+  heure: 'L’heure dite pour ce jour-là (HH:MM), ou absente.',
   echeanceConfiance: 'Confiance de la déduction d’échéance, de 0 à 1. 1 = fixée à la main.',
   echeanceIndice: 'En clair, ce qui a fait déduire cette échéance.',
   poids: 'FAIBLE, MOYEN ou FORT : ce que coûte de ne pas le faire.',
@@ -210,6 +211,8 @@ const CHAMPS_ELEMENTS: Record<string, string> = {
   verdict:
     'EN_ATTENTE : pas encore passé en Revue. ACCEPTE : retenu. UN_JOUR : gardé sans date. ' +
     'REJETE : écarté par l’utilisateur.',
+  rangeLe: 'Le moment où le tri automatique a rangé l’élément sans demander, ou absent.',
+  triRefuse: 'Vrai si l’utilisateur a dit « Pas juste » à ce rangement.',
   corrigeParHumain: 'Vrai si l’utilisateur a corrigé cet élément à la main.',
   faitLe: 'Date et heure auxquelles l’élément a été marqué fait, ou absent s’il ne l’est pas.',
   omissionLevee:

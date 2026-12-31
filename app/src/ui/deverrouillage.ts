@@ -125,7 +125,7 @@ export function montrerDeverrouillage(racine: HTMLElement, apres: () => void): v
           'Vous pouvez capturer sans déverrouiller : une note déposée maintenant sera ' +
           'chiffrée aussitôt, et vous la retrouverez ici.',
       }),
-      el('a', { class: 'bouton bouton--discret', href: '#capturer', texte: 'Capturer quand même' }),
+      el('a', { class: 'bouton bouton--discret', href: '#capturer', texte: 'Dicter quand même' }),
     ),
   );
 }

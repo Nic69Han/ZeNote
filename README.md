@@ -8,8 +8,8 @@ hors ligne. Vos notes vivent dans le navigateur, sur l'appareil : rien n'est sto
 pas de compte, pas de mesure d'audience. L'**analyse** se fait sur l'appareil ; une analyse
 distante (TypeSafe), éteinte par défaut, peut être allumée dans « Vos données » : seul le texte des
 passages part alors, jamais l'audio ni les dates. La **dictée** aussi reste sur l'appareil : l'audio est
-transcrit par un moteur embarqué (Vosk, en WebAssembly, modèle français de 40 Mo téléchargé une
-fois), jamais envoyé nulle part. Le **chiffrement** s'active depuis « Vos données » : les notes
+transcrit par un moteur embarqué (sherpa-onnx en WebAssembly, modèle français Kroko, 82 Mo
+téléchargés une fois), jamais envoyé nulle part. Le **chiffrement** s'active depuis « Vos données » : les notes
 deviennent illisibles sans votre empreinte, votre visage ou votre phrase de passe — sans que
 capturer ne demande jamais rien. L'écran « Vos données » détaille tout cela, y compris ce qui
 dérange.
@@ -48,8 +48,17 @@ abandonner.
 
 Deux limites, dites plutôt que masquées. « Quand je vois Karim » n'est pas observable
 tant que l'agenda n'est pas branché : le rappel est alors ramené à votre retour, et
-l'écran l'écrit. Et **ZeNote ne vous notifiera pas application fermée** — une page web ne
-se réveille pas seule, il lui faudrait un serveur, et il n'y en a pas.
+l'écran l'écrit. Et application fermée, une page web ne se réveille pas seule : si vous
+allumez les rappels, un serveur garde l'adresse de notification de l'appareil et des heures,
+rien d'autre. La notification dit seulement qu'un rappel vous attend. L'envoi planifié ne tourne
+que sur le site publié, pas sur les aperçus.
+
+### Le tri automatique et la seconde écoute
+
+Une note claire se range seule et le dit ; une note douteuse va dans « À vérifier », avec la
+raison. Une dictée courte est réécoutée par un modèle plus précis (Canary 180M Flash, NVIDIA,
+CC BY 4.0), pris et contrôlé à la construction par `app/scripts/modele-precis.mjs`
+(`ZENOTE_MODELE_PRECIS=<dossier>` pour construire sans réseau).
 
 ### Le chiffrement
 

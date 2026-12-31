@@ -92,7 +92,7 @@ export async function diagnostiquer(): Promise<Constat> {
 
   if (!moteurPossible) {
     constat.explication =
-      "ce navigateur ne peut pas faire tourner la transcription embarquée ; les captures resteront à écrire en Revue";
+      "ce navigateur ne peut pas faire tourner la transcription embarquée ; les notes resteront à écrire dans « À vérifier »";
     return constat;
   }
 

@@ -36,11 +36,17 @@ describe('capture multi-intentions', () => {
     const { elements } = analyser(PHRASE, 'c-1', JOUR);
     expect(elements.every((e) => e.captureId === 'c-1')).toBe(true);
     // Les passages ne se chevauchent pas et citent bien le texte d'origine.
-    for (const element of elements) {
-      expect(PHRASE.slice(element.debutCar, element.finCar).toLowerCase()).toBe(
-        element.texte.toLowerCase(),
-      );
-    }
+    expect(elements.map((e) => PHRASE.slice(e.debutCar, e.finCar))).toEqual([
+      'faut que je rappelle Sophie pour le devis',
+      'j’ai dit à Karim que je lui envoie le planning avant jeudi',
+      'au fait on a tranché : on part sur le prestataire B',
+    ]);
+    // Le titre dit l'action ; le passage, lui, reste mot pour mot (`titre.test.ts`).
+    expect(elements.map((e) => e.texte)).toEqual([
+      'Rappeler Sophie pour le devis',
+      'J’ai dit à Karim que je lui envoie le planning avant jeudi',
+      'Au fait on a tranché : on part sur le prestataire B',
+    ]);
     const bornes = elements.map((e) => e.debutCar);
     expect([...bornes].sort((a, b) => a - b)).toEqual(bornes);
   });

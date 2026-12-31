@@ -26,3 +26,6 @@ app/.version
 
 # Étiquettes d’évaluation de l’analyse distante : passages de vraies notes.
 *.local.tsv
+
+# Modèle de la relecture précise, récupéré à la construction (app/scripts/modele-precis.mjs).
+app/public/modeles/precis-v1/

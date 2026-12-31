@@ -88,12 +88,12 @@ export function carteReprise(
       el('button', {
         class: 'bouton bouton--discret reprise__revue',
         type: 'button',
-        texte: 'Garder pour la Revue',
+        texte: 'Garder à vérifier',
         onclick: () => {
           void garderPourRevue(note)
             .then(() => traiterFileAnalyse())
             .then(() => {
-              annoncer('Confiée à la Revue.');
+              annoncer('Gardée dans « À vérifier ».');
               surChangement();
             });
         },

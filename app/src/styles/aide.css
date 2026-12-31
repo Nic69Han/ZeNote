@@ -1,0 +1,248 @@
+/* Change `aide-memoire` : un geste pour dicter, un résumé de ce qui a été compris, et tout
+   le reste replié. */
+
+/* ------------------------------------------------------------------ en-tête */
+
+.entete {
+  flex-wrap: nowrap;
+}
+
+.entete .retrait {
+  order: 0;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-inline: auto 0;
+}
+
+.retrait__lien,
+.menu__ouvrir,
+.menu__theme {
+  min-height: var(--cible);
+  display: flex;
+  align-items: center;
+}
+
+.menu {
+  position: relative;
+}
+
+.menu__ouvrir {
+  cursor: pointer;
+  list-style: none;
+  color: var(--encre-douce);
+  font-size: 0.85rem;
+  padding: 0.4rem 0.55rem;
+}
+
+.menu__ouvrir::-webkit-details-marker {
+  display: none;
+}
+
+.menu__liens {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 100%;
+  z-index: 20;
+  min-width: 12rem;
+  padding: 0.35rem;
+  border: 1px solid var(--trait-fort);
+  border-radius: var(--rayon);
+  background: var(--fond-carte);
+  box-shadow: var(--ombre);
+}
+
+.menu__liens .retrait__lien,
+.menu__theme {
+  width: 100%;
+  font-size: 0.95rem;
+  padding: 0.5rem 0.7rem;
+}
+
+.menu__theme {
+  border: 0;
+  background: none;
+  color: var(--encre-douce);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* -------------------------------------------------------------------- dicter */
+
+.plus {
+  text-align: center;
+}
+
+.plus__resume,
+.toutes__resume {
+  min-height: var(--cible);
+  display: inline-flex;
+  align-items: center;
+  padding-inline: 0.8rem;
+  cursor: pointer;
+  color: var(--encre-douce);
+}
+
+.journal__ligne {
+  flex-wrap: wrap;
+}
+
+/* En entier : c'est ici que l'on voit si la dictée a bien entendu. */
+.journal__texte {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: normal;
+}
+
+.compris {
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--calme);
+  font-weight: 550;
+}
+
+.compris--doute a {
+  min-height: var(--cible);
+  display: flex;
+  align-items: center;
+  color: var(--signal);
+}
+
+.compris__corriger {
+  min-height: var(--cible);
+  padding-inline: 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--encre-douce);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cloche {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--trait-fort);
+  border-radius: var(--rayon);
+  background: var(--fond-carte);
+}
+
+.cloche__titre {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.cloche__texte {
+  flex: 1 0 100%;
+  color: var(--encre-douce);
+}
+
+.cloche__commandes,
+.prenoms,
+.prenoms__ajout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.prenoms__ajout .champ {
+  flex: 1 1 12rem;
+}
+
+.prenoms__un {
+  display: flex;
+  align-items: center;
+  padding-inline-start: 0.7rem;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon);
+}
+
+/* ------------------------------------------------------------------- à faire */
+
+.choses {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.chose {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding-block: 0.4rem;
+  border-bottom: 1px solid var(--trait);
+}
+
+.chose__faite {
+  flex: none;
+  width: var(--cible);
+  height: var(--cible);
+  border: 1px solid var(--trait-fort);
+  border-radius: 50%;
+  background: none;
+  color: var(--encre-tres-douce);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chose__corps {
+  flex: 1;
+  min-width: 0;
+}
+
+.chose__quand {
+  color: var(--encre-douce);
+  font-size: 0.9rem;
+}
+
+/* ---------------------------------------------------------------- à vérifier */
+
+.entree__doute {
+  color: var(--signal);
+  font-weight: 550;
+}
+
+/* Un attribut déduit se reconnaît à son contour en pointillé ; le mot « déduit » reste lu
+   par les lecteurs d'écran, sans se répéter cinq fois par carte à l'écran. */
+.badges .badge:has(.deduit__marque) {
+  border-style: dashed;
+}
+
+.badges .deduit__marque,
+.proposition .deduit__marque {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Un poids ordinaire n'apprend rien : la carte dit quoi, quand et pour qui. */
+.proposition[data-poids='MOYEN'] :is(.proposition__entete, .proposition__raison) {
+  display: none;
+}
+
+.proposition__quand {
+  color: var(--calme);
+  font-weight: 550;
+}
+
+.entree__indice .deduit__marque {
+  padding: 0;
+  border: 0;
+  background: none;
+}

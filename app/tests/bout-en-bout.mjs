@@ -79,6 +79,28 @@ const navigateur = await chromium.launch({
   // par lui ; le serveur local de secours, lui, doit rester joignable en direct.
   ...(CIBLE && mandataire ? { proxy: { server: mandataire, bypass: 'localhost,127.0.0.1' } } : {}),
 });
+/** Va sur un écran, par la barre du bas ou par le menu qui le range. */
+async function allerA(p, ecran) {
+  const lien = p.locator(`[data-onglet="${ecran}"], [data-ecran="${ecran}"]`).first();
+  if (!(await lien.isVisible())) await p.locator('.menu__ouvrir').click();
+  await lien.click();
+}
+
+/** Ouvre « Plus », sous le micro. */
+async function deplier(p) {
+  if (!(await p.locator('.plus').evaluate((d) => d.open))) await p.locator('.plus__resume').click();
+}
+
+/**
+ * Ce parcours vérifie le tri à la main, décision par décision. Le tri automatique et la
+ * relecture, allumés d'origine, ont le leur : `aide-memoire.mjs`.
+ */
+const triALaMain = (p) =>
+  p.evaluate(async () => {
+    await window.__zenote.ecrireReglage('triAutomatique', false);
+    await window.__zenote.ecrireReglage('relecturePrecise', false);
+  });
+
 const contexte = await navigateur.newContext({
   viewport: { width: 420, height: 900 },
   permissions: ['microphone'],
@@ -196,6 +218,7 @@ page.on('console', (m) => {
 
 try {
   await page.goto(`${adresse}/`, { waitUntil: 'networkidle' });
+  await triALaMain(page);
 
   // --- La coquille s'affiche, un seul écran à la fois -----------------------
   // L'application rend son premier écran après un aller-retour IndexedDB. « networkidle »
@@ -824,13 +847,13 @@ try {
   );
 
   // Les exclusions de sphère se posent dans « Vos données », réglage éteint compris.
-  await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+  await allerA(page, 'reglages');
   await page.waitForTimeout(600);
   await page.getByRole('checkbox', { name: /notes personnelles/i }).check();
   await page.waitForTimeout(300);
   await page.locator('.nav__lien[data-onglet="revue"]').click();
   await page.waitForTimeout(300);
-  await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+  await allerA(page, 'reglages');
   await page.waitForTimeout(600);
   verifier(
     'l’exclusion d’une sphère survit à un changement d’écran',
@@ -903,7 +926,7 @@ try {
     'et ce n’est pas un repli à signaler',
     (await page.locator('.avis-repli').count()) === 0,
   );
-  await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+  await allerA(page, 'reglages');
   await page.waitForTimeout(600);
   verifier(
     '« Ce qui quitte l’appareil » dit toujours que l’analyse se fait ici',
@@ -1433,6 +1456,7 @@ try {
   // surtout que rien n'en sort comme un engagement ferme.
   await page.locator('.nav__lien[data-onglet="capturer"]').click();
   await page.waitForTimeout(400);
+  await deplier(page);
   await page.getByRole('button', { name: /importer un compte rendu/i }).click();
   await page.waitForTimeout(300);
   await page.locator('.bloc-import input.champ').fill('Nicolas');
@@ -1519,8 +1543,24 @@ try {
     `${voyantAilleurs} voyant(s) sur un autre écran`,
   );
 
-  await page.locator('.nav__lien[data-onglet="capturer"]').click();
+  // Le voyant ramène à l'arrêt : un lien, pas seulement un témoin. Sans lui, il faut
+  // savoir que « Arrêter » se trouve sur l'écran de capture.
+  const lienRetour = page.locator('.voyant-enregistrement a');
+  const lienVu = await lienRetour.isVisible();
+  const cibleRetour = lienVu ? await lienRetour.getAttribute('href') : null;
+  verifier(
+    'le voyant offre un retour vers la capture, d’où l’on arrête',
+    lienVu && cibleRetour === '#capturer',
+    lienVu ? `lien vers ${cibleRetour}` : 'aucun lien visible sur un autre écran',
+  );
+  await lienRetour.click();
   await page.waitForTimeout(500);
+  const lienSurCapture = await page.locator('.voyant-enregistrement a:visible').count();
+  verifier(
+    'sur l’écran de capture, le lien est inutile et disparaît',
+    lienSurCapture === 0,
+    `${lienSurCapture} lien(s) sur l’écran de capture`,
+  );
   await page.getByRole('button', { name: /arrêter l’enregistrement/i }).click();
   await page.waitForTimeout(1500);
   const voyantApres = await page.locator('.voyant-enregistrement:visible').count();
@@ -1575,7 +1615,7 @@ try {
   // Spec `memoire` — « Fiche personne » et « Synthèse par projet ». Avant d'appeler
   // quelqu'un, la question est toujours la même : qu'est-ce qui traîne entre nous ?
   // Elle se répond en relisant six mois de notes, ce que personne ne fait.
-  await page.locator('.retrait__lien[data-ecran="personnes"]').click();
+  await allerA(page, 'personnes');
   await page.waitForTimeout(1200);
 
   const fiche = page.locator('.fiche', { hasText: /Sophie/i }).first();
@@ -1620,7 +1660,7 @@ try {
   const nomsDeFiches = () => page.locator('.fiche').evaluateAll((l) => l.map((f) => f.getAttribute('data-nom')));
   await page.locator('.nav__lien[data-onglet="revue"]').click();
   await page.waitForTimeout(300);
-  await page.locator('.retrait__lien[data-ecran="personnes"]').click();
+  await allerA(page, 'personnes');
   await page.waitForTimeout(1200);
   const ficheZoe = page.locator('.fiche[data-nom="Zoé"]');
   await ficheZoe.locator('.fusion__resume').click();
@@ -1729,6 +1769,7 @@ try {
     });
 
     await neuve.goto(`${adresse}/`, { waitUntil: 'networkidle' });
+    await triALaMain(neuve);
     await neuve
       .locator('.ecran')
       .first()
@@ -1753,7 +1794,7 @@ try {
       neuve.evaluate((e) => window.__zenote.ecrireReglage('retenue', e), etat);
     const neutre = { ignoreesDAffilee: 0, presentationsSautees: 0 };
     const ouvrir = async (ecran) => {
-      await neuve.locator(`[data-onglet="${ecran}"], [data-ecran="${ecran}"]`).first().click();
+      await allerA(neuve, ecran);
       await neuve.waitForTimeout(1200);
     };
     /** Quitter puis revenir : le seul moyen de remonter un écran déjà affiché. */
@@ -1937,6 +1978,7 @@ try {
     // ---- La semaine ---------------------------------------------------------------
     // Spec `retour-semaine`. Base vidée : le contexte est jetable.
     await neuve.evaluate(() => window.__zenote.toutEffacer());
+    await triALaMain(neuve);
     await ouvrir('semaine');
     const videsAffiches = await neuve.locator('.semaine__vide').allInnerTexts();
     verifier(
@@ -2698,6 +2740,7 @@ try {
   // d'écriture qu'une capture ordinaire, marqué reprise.
   await page.locator('.nav__lien[data-onglet="capturer"]').click();
   await page.waitForTimeout(500);
+  await deplier(page);
   await page.locator('.bouton--reprise').click();
   await page.locator('.bouton-capture').focus();
   await page.keyboard.down(' ');
@@ -2746,6 +2789,7 @@ try {
   await page.evaluate(() => {
     window.__journal.length = 0;
   });
+  await deplier(page);
   await page.locator('.bouton--reprise').click();
   await page.locator('.zone-ecrite').fill('reprendre au paragraphe 3 du budget, sinon le chantier est bloqué');
   await page.locator('.bloc-ecrit .bouton--plein').click();
@@ -2846,7 +2890,7 @@ try {
     (await page.locator('.citation__extrait').allInnerTexts()).join(' | ') || 'aucune citation',
   );
 
-  // « Garder pour la Revue » : une note avec audio (posée comme la dictée la pose),
+  // « Garder à vérifier » : une note avec audio (posée comme la dictée la pose),
   // dont la carte offre l'enregistrement, devient une capture ordinaire.
   const idNoteGardee = await page.evaluate(async (poseeLe) => {
     const capture = await window.__zenote.capturer({
@@ -2871,7 +2915,7 @@ try {
   );
   await carteAudio.locator('.reprise__revue').click();
   await page.waitForTimeout(1500);
-  verifier('« Garder pour la Revue » retire la carte', (await page.locator('.reprise').count()) === 0);
+  verifier('« Garder à vérifier » retire la carte', (await page.locator('.reprise').count()) === 0);
   await page.locator('.nav__lien[data-onglet="revue"]').click();
   const entreeGardee = await page
     .locator('.entree', { hasText: /géomètre/i })
@@ -2912,7 +2956,7 @@ try {
   );
 
   // Le bloc de réglage : éteint et à 21 h 00 sur une installation neuve.
-  await pageSoir.locator('.retrait__lien[data-ecran="reglages"]').click();
+  await allerA(pageSoir, 'reglages');
   await pageSoir.locator('.bloc--delestage').waitFor({ state: 'visible', timeout: 15_000 });
   const caseSoir = pageSoir.locator('.bloc--delestage input[name="delestage-soir"]');
   verifier(
@@ -2950,7 +2994,7 @@ try {
     invitesAilleurs += await pageSoir.locator('.invite-soir').count();
   }
   for (const ecran of ['recherche', 'personnes', 'reglages']) {
-    await pageSoir.locator(`.retrait__lien[data-ecran="${ecran}"]`).click();
+    await allerA(pageSoir, ecran);
     await pageSoir.waitForTimeout(500);
     invitesAilleurs += await pageSoir.locator('.invite-soir').count();
   }
@@ -3205,6 +3249,17 @@ try {
   const [elementClos] = await elementsParTexte(/budget 2027/);
   verifier('la tâche n’est close que par « C’est fait »', Boolean(elementClos?.faitLe));
 
+  // Rangé derrière soi : « devis du parking » a reçu le plan « ce soir » et resterait actif.
+  // Les parcours suivants simulent une soirée à heure fixe (plage de silence) : cette tâche
+  // y deviendrait un rappel échu, et leur résultat dépendrait de l'heure où la suite tourne.
+  const [devisParking] = await elementsParTexte(/devis du parking/);
+  if (devisParking) {
+    await page.evaluate(
+      (id) => window.__zenote.majElement(id, { faitLe: new Date().toISOString() }),
+      devisParking.id,
+    );
+  }
+
   // --- Chiffrer : un appareil perdu ne livre rien ----------------------------
   // Spec `donnees` — « Appareil perdu ». Tout ce qui précède a produit de vraies
   // notes ; on chiffre maintenant, et on va lire la base comme le ferait quelqu'un
@@ -3266,7 +3321,7 @@ try {
     `${recherchesAvant.length} caractères lisibles`,
   );
 
-  await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+  await allerA(page, 'reglages');
   await page.waitForTimeout(600);
 
   const parAppareil = page.locator('.bloc--chiffrement .bouton--plein').first();
@@ -3374,7 +3429,7 @@ try {
       'END:VCALENDAR',
     ].join('\r\n');
   const importer = async (texte) => {
-    await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+    await allerA(page, 'reglages');
     await page.waitForTimeout(500);
     await page.locator('.agenda__fichier').setInputFiles({
       name: 'agenda.ics',
@@ -3415,7 +3470,7 @@ try {
   }, `${T.getFullYear()}-${String(T.getMonth() + 1).padStart(2, '0')}-${String(T.getDate()).padStart(2, '0')}T08:00`);
 
   const aucunAgenda = await (async () => {
-    await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+    await allerA(page, 'reglages');
     await page.waitForTimeout(500);
     return texteDe('.agenda__etat');
   })();
@@ -3599,7 +3654,7 @@ try {
 
   // Effacer l'agenda : tout redevient comme avant, les notes restent.
   await page.clock.setFixedTime(T);
-  await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+  await allerA(page, 'reglages');
   await page.waitForTimeout(500);
   await page.locator('.agenda__effacer').click();
   await page.waitForTimeout(700);
@@ -3645,14 +3700,14 @@ try {
     await page.clock.setFixedTime(S);
     await refermerBande();
 
-    await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+    await allerA(page, 'reglages');
     await page.waitForTimeout(500);
     await page.getByLabel('Début de la plage de silence').fill('22:00');
     await page.getByLabel('Fin de la plage de silence').fill('07:00');
     await page.waitForTimeout(400);
     await page.locator('.nav__lien[data-onglet="revue"]').click();
     await page.waitForTimeout(400);
-    await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+    await allerA(page, 'reglages');
     await page.waitForTimeout(500);
     verifier(
       'la plage de silence se déclare dans « Vos données » et survit à un changement d’écran',
@@ -3735,7 +3790,7 @@ try {
     );
     await refermerBande();
 
-    await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+    await allerA(page, 'reglages');
     await page.waitForTimeout(500);
     await page.getByRole('button', { name: /éteindre la plage/i }).click();
     await page.waitForTimeout(300);
@@ -3756,7 +3811,7 @@ try {
     const ouvrirReglages = async () => {
       await page.locator('.nav__lien[data-onglet="revue"]').click();
       await page.waitForTimeout(300);
-      await page.locator('.retrait__lien[data-ecran="reglages"]').click();
+      await allerA(page, 'reglages');
       await page.waitForTimeout(900);
     };
     const etatCompte = () => page.locator('.compte__etat').innerText().catch(() => '');

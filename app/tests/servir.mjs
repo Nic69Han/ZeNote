@@ -77,6 +77,8 @@ export function servir(port, simulation = {}) {
     // `Request` en entrée, une `Response` en sortie, comme chez l'hébergeur.
     const fonction = chemin.startsWith('/api/compte/')
       ? simulation.fonctions?.compte
+      : chemin.startsWith('/api/rappels/')
+        ? simulation.fonctions?.rappels
       : chemin === '/api/analyser'
         ? simulation.fonctions?.analyser
         : undefined;

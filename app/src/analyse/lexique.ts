@@ -68,14 +68,30 @@ export const VERBES_ACTION = [
   'déployer',
 ];
 
+/**
+ * Verbes qui ne font une tâche qu'en tête de passage.
+ *
+ * Ailleurs dans une phrase ils racontent autant qu'ils demandent (« il doit changer »),
+ * et les compter partout transformerait des informations en tâches.
+ */
+export const VERBES_EN_TETE = (
+  'dire annoncer expliquer confier monter démonter prévenir classer remercier informer inviter recontacter rendre renvoyer récupérer régler gérer avancer ' +
+  'ajouter noter créer imprimer apporter amener installer réparer remplacer changer fixer poser discuter ' +
+  'sortir déposer passer aller chercher ranger nettoyer laver arroser emmener accompagner retirer poster emprunter ' +
+  'parler regarder étudier contrôler résilier renouveler livrer facturer rembourser virer ouvrir fermer ' +
+  'déplacer décaler repousser briefer débriefer suivre archiver compléter remplir proposer penser'
+).split(' ');
+
 /** Amorces qui annoncent explicitement une tâche même sans verbe listé. */
 export const AMORCES_TACHE = [
   'penser a',
+  'pensez a',
+  'pense a',
   'il faut',
   'faut que',
-  'ne pas oublier',
+  'ne pas oubli',
   'pas oublier de',
-  'note de',
+  'note de ',
   'a faire',
 ];
 
@@ -121,7 +137,37 @@ export const MOTIF_ENGAGEMENT_PRONOM =
  * impossible à relancer, ce qui est tout son intérêt.
  */
 export const MOTIF_RESPONSABLE_SUJET =
-  /^\s*([A-ZÉÈÊÀÂÇÎÔÛ][\p{L}'\u2019-]+)\s+(?:doit|doivent|va|vont|devait|devaient|m'a|me|nous)\b/u;
+  /^\s*(?:(?:[Ee]t|[Aa]lors|[Mm]ais|[Dd]onc)\s+)?([A-ZÉÈÊÀÂÇÎÔÛ][\p{L}'\u2019-]+)\s+(?:(?:il|elle)\s+)?(?:doit|dois|doivent|va|vont|devait|devaient|m'a|me|nous)\b/u;
+
+/**
+ * « Paul dois me renvoyer » : la même attente, telle que le moteur vocal l'écrit.
+ * « Je dois me » et « tu dois me » n'en sont pas.
+ */
+export const MOTIF_ATTENTE_ENTENDUE = /\b(?!je\b|tu\b)[a-z][a-z'-]*\s+dois\s+(?:me\b|m'|nous\b)/;
+
+/**
+ * « Je m'en occupe », « je te l'envoie », « je vérifie » : se charger de quelque chose à
+ * voix haute, sans dire à qui. Surtout en réunion.
+ */
+export const MOTIF_JE_M_EN_CHARGE =
+  /\bje\s+(?:(?:te|vous|le|la|les|lui|leur)\s+|(?:t'|l'|m'en\s+))*(?:l')?(?:occupe|charge|appelle|rappelle|envoie|renvoie|previens|verifie|prepare|transmets|relance)\b/;
+
+/**
+ * Ceux qu'on appelle, relance ou prévient : compléments directs, sans préposition.
+ *
+ * « Rappeler Sophie » est la note de manager la plus banale, et Sophie n'y était
+ * rattachée à rien.
+ */
+export const MOTIF_PERSONNE_DIRECTE =
+  /(?:^|[^\p{L}])(?:(?:[Rr]app|[Aa]pp)el\p{L}*|[Rr]elanc\p{L}*|[Pp]r[ée]v\p{L}*|[Vv]oir|[Vv]oyez|(?:[Rr]ec|[Cc])ontact\p{L}*|[Rr]emerci\p{L}*|[Ii]nform\p{L}*|[Ii]nvit\p{L}*|[Bb]rief\p{L}*)\s+([A-ZÉÈÊÀÂÇÎÔÛ][\p{L}'\u2019-]+(?:\s+[A-ZÉÈÊÀÂÇÎÔÛ][\p{L}'\u2019-]+)?)/u;
+
+/** « Le chantier de Bron » : ce qui suit est un lieu. */
+export const MOTIF_LIEU =
+  /\b(?:chantier|site|agence|gare|mairie|ville|d[ée]p[ôo]t|route|rue|entrep[ôo]t|magasin|boutique|usine|commune|h[ôo]pital|a[ée]roport)\s+(?:de|d['\u2019])\s*$/iu;
+
+/** Politesses et acquiescements : dits, mais rien à en faire. */
+export const FORMULES_SANS_SUITE =
+  /^(?:\s|[.,!?]|\b(?:bonjour|bonsoir|merci|beaucoup|oui|non|ok|okay|d'accord|parfait|tres|bien|voila|a tous|a toutes|bonne journee|bonne soiree|au revoir|alors|bon|euh|c'est deja fait|c'est note|et)\b)+$/;
 
 export const AMORCES_ATTENTE = [
   "j'attends",
@@ -129,11 +175,15 @@ export const AMORCES_ATTENTE = [
   'en attente de',
   'doit me',
   'doivent me',
+  "doit m'",
+  'doit nous',
+  'doivent nous',
   'me revient',
   'me renvoie',
   'attendre le retour',
   'attendre la reponse',
   'toujours pas recu',
+  'pas encore recu',
   'toujours pas eu',
 ];
 
@@ -147,6 +197,9 @@ export const AMORCES_DECISION = [
   'on valide',
   'acte que',
   'on abandonne',
+  'on a choisi',
+  'on choisit',
+  'on decale',
 ];
 
 export const AMORCES_IDEE = [

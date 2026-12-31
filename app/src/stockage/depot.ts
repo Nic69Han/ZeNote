@@ -30,6 +30,9 @@
  */
 
 import type { ElementJson, PassageIncertain } from '../core/regles.ts';
+import type { RepereAudio } from '../audio/parole.ts';
+import type { AvancementTranscription } from '../audio/transcripteurLocal.ts';
+import type { MotEntendu } from '../audio/parole.ts';
 import type { EtatRetenue } from '../services/retenue.ts';
 import {
   assurerCoffreCharge,
@@ -58,6 +61,12 @@ import {
  * un élément fait sort simplement des éléments actifs.
  */
 export interface ElementStocke extends ElementJson {
+  /** L'heure dite, `HH:MM`, quand il y en a une. Va avec `echeance`. */
+  heure?: string | null;
+  /** Le moment où le tri automatique a rangé cet élément ; absent si personne ne l'a fait pour l'utilisateur. */
+  rangeLe?: string | null;
+  /** « Pas juste » : l'utilisateur a repris la main, le tri n'y touche plus. */
+  triRefuse?: boolean;
   faitLe?: string | null;
   /**
    * La dernière fois qu'on a eu — ou relancé — des nouvelles sur cet élément.
@@ -212,6 +221,17 @@ export interface Capture {
    * l'écran ne prétend rien dans ce cas.
    */
   passagesIncertains?: PassageIncertain[];
+  /** Le début de chaque phrase dans l'enregistrement, pour réécouter au bon endroit. */
+  reperes?: RepereAudio[];
+  /**
+   * Où en est une longue transcription, absent quand il n'y en a pas en cours.
+   *
+   * Spec `dictee` — « Longue transcription menée à terme ». Porte des mots de la note :
+   * scellé avec le reste de la capture. `departs` compte les départs sans progrès.
+   */
+  transcriptionEnCours?: AvancementTranscription & { departs: number };
+  /** Les mots de la première écoute, gardés le temps que la relecture précise passe. */
+  motsARelire?: MotEntendu[];
   /**
    * La capture à laquelle celle-ci renvoie, quand on l'a dit.
    *
@@ -292,6 +312,18 @@ export interface AgendaDeCapture {
 export type CaptureAEcrire = Omit<Capture, 'aAudio' | 'audioOctets' | 'audioType'>;
 
 export interface Reglages {
+  /** Ranger seul ce qui est clair ; seul le douteux passe par la Revue. */
+  triAutomatique: boolean;
+  /** Prévenir application fermée. Éteint tant que l'utilisateur ne l'a pas demandé. */
+  rappelsFermes: boolean;
+  /** L'heure du rappel du matin, `HH:MM`. */
+  rappelMatin: string;
+  /** L'heure du rappel de la veille, `HH:MM`, ou `null` pour s'en passer. */
+  rappelVeille: string | null;
+  /** « Pas maintenant » à la proposition d'allumer les rappels. */
+  clocheEcartee: boolean;
+  /** Relire les notes avec le modèle précis, quand l'appareil le peut. */
+  relecturePrecise: boolean;
   theme: 'auto' | 'clair' | 'sombre';
   sonConfirmation: boolean;
   /**
@@ -393,6 +425,12 @@ export interface Reglages {
 }
 
 export const REGLAGES_PAR_DEFAUT: Reglages = {
+  triAutomatique: true,
+  rappelsFermes: false,
+  rappelMatin: '08:00',
+  rappelVeille: '19:00',
+  clocheEcartee: false,
+  relecturePrecise: true,
   theme: 'auto',
   sonConfirmation: true,
   filtreSphere: 'TOUT',
@@ -698,7 +736,9 @@ export async function remplacerElements(
   const tenus = new Set<string>();
   for (const brut of bruts) {
     const ancien = await depuisStockageElement(brut);
-    if (ancien.verdict === 'EN_ATTENTE' && !ancien.corrigeParHumain) aSupprimer.push(ancien.id);
+    // Rangé par le tri, pas par une personne : ce n'est pas une décision à protéger.
+    const sansDecision = ancien.verdict === 'EN_ATTENTE' || (ancien.rangeLe && !ancien.faitLe);
+    if (sansDecision && !ancien.corrigeParHumain) aSupprimer.push(ancien.id);
     else tenus.add(`${ancien.debutCar}:${ancien.finCar}`);
   }
   const aEcrire: ElementBrut[] = [];
@@ -735,6 +775,9 @@ export async function majElement(
 
   const existant = await depuisStockageElement(brut);
   const fusionne: ElementStocke = { ...existant, ...ajustement, id: existant.id };
+  // Décidé par quelqu'un après avoir été rangé tout seul : c'est désormais sa décision, et
+  // aucune ré-analyse ne la reprend.
+  if ((ajustement.verdict || ajustement.corrigeParHumain) && !('rangeLe' in ajustement)) fusionne.rangeLe = null;
   const aEcrire = await versStockageElement(fusionne);
   await transaction([MAGASIN_ELEMENTS], 'readwrite', ([elements]) => {
     elements.put(aEcrire);
@@ -1043,7 +1086,18 @@ export async function retenirCorrections(nouvelles: Correction[]): Promise<Corre
   }
 
   const corrections = [...parMot.values()];
-  if (corrections.length === 0) return corrections;
+  if (corrections.length > 0) await ecrireLexique(corrections);
+  return corrections;
+}
+
+/** Oublie une correction : le mot sera transcrit tel qu'il est entendu. */
+export async function oublierCorrection(malEntendu: string): Promise<void> {
+  const avant = await lireLexique();
+  const apres = avant.filter((c) => c.malEntendu !== malEntendu);
+  if (apres.length < avant.length) await ecrireLexique(apres);
+}
+
+async function ecrireLexique(corrections: Correction[]): Promise<void> {
 
   const brut: LexiqueBrut = { id: CLE_LEXIQUE };
   if (await chiffre()) {
@@ -1054,7 +1108,6 @@ export async function retenirCorrections(nouvelles: Correction[]): Promise<Corre
   await transaction([MAGASIN_LEXIQUE], 'readwrite', ([lexique]) => {
     lexique.put(brut);
   });
-  return corrections;
 }
 
 /**
@@ -1066,6 +1119,22 @@ export async function retenirCorrections(nouvelles: Correction[]): Promise<Corre
  */
 export async function reecrireLexique(): Promise<void> {
   await retenirCorrections([]);
+}
+
+/**
+ * Remet le lexique en clair, coffre ou pas.
+ *
+ * Réservé à la désactivation du chiffrement, comme [ecrireRecherchesEnClair] : le coffre
+ * n'est supprimé qu'une fois cette ligne réécrite, faute de quoi elle resterait scellée
+ * pour un coffre qui n'existe plus, et les corrections apprises seraient perdues sans un
+ * mot — [lireLexique] rend alors une liste vide, comme pour une base neuve.
+ */
+export async function ecrireLexiqueEnClair(): Promise<void> {
+  const corrections = await lireLexique();
+  if (corrections.length === 0) return;
+  await transaction([MAGASIN_LEXIQUE], 'readwrite', ([lexique]) => {
+    lexique.put({ id: CLE_LEXIQUE, corrections } satisfies LexiqueBrut);
+  });
 }
 
 // ------------------------------------------------------- les recherches passées

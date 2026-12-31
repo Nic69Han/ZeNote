@@ -6,11 +6,13 @@
   "description": "ZeNote — PWA de capture, revue et priorisation",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && vite build && node tests/verifier-paquet.mjs",
+    "build": "node scripts/modele-precis.mjs && tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && vite build && node tests/verifier-paquet.mjs",
     "preview": "vite preview --port 4173",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:bout-en-bout": "npm run build && node tests/bout-en-bout.mjs",
+    "test:dictee": "npm run build && node tests/dictee.mjs",
+    "test:aide-memoire": "npm run build && node tests/aide-memoire.mjs",
     "test:arret-brutal": "npm run build && node tests/arret-brutal.mjs",
     "test:latence": "npm run build && node tests/latence.mjs"
   },
@@ -27,7 +29,6 @@
   "dependencies": {
     "@js-joda/core": "^3.2.0",
     "@simplewebauthn/browser": "14.0.0",
-    "format-util": "^1.0.5",
-    "vosk-browser": "^0.0.8"
+    "format-util": "^1.0.5"
   }
 }

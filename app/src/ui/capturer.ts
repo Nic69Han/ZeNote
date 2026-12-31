@@ -33,9 +33,15 @@ import {
   lireReglages,
   listerCaptures,
   type Capture,
+  type ElementStocke,
   type Reglages,
 } from '../stockage/depot.ts';
 import { annoncer, el, vider } from './dom.ts';
+import { relireNotes } from '../services/pipeline.ts';
+import { synchroniserCloche } from '../services/cloche.ts';
+import { aSuivre, remettreEnQuestion } from '../services/tri.ts';
+import { proposerCloche } from './cloche.ts';
+import { resume } from './resume.ts';
 import { oublierRattachement, rattachementEnAttente } from '../agenda/rattachement.ts';
 
 type Etat = 'REPOS' | 'ENREGISTRE' | 'ECRITURE' | 'CONFIRME' | 'ECHEC';
@@ -45,6 +51,12 @@ type Etat = 'REPOS' | 'ENREGISTRE' | 'ECRITURE' | 'CONFIRME' | 'ECHEC';
  * du lendemain déposée depuis l'invite du soir.
  */
 type Intention = 'ORDINAIRE' | 'REPRISE' | 'SOIR';
+
+function parCapture(elements: ElementStocke[]): Map<string, ElementStocke[]> {
+  const groupes = new Map<string, ElementStocke[]>();
+  for (const e of elements) groupes.set(e.captureId, [...(groupes.get(e.captureId) ?? []), e]);
+  return groupes;
+}
 
 /** La confirmation d'une note de reprise : écrite, et promise pour le retour. */
 const CONFIRMATION_REPRISE = 'Noté. Vous le retrouverez à votre retour.';
@@ -57,7 +69,7 @@ const CONFIRMATION_REPRISE = 'Noté. Vous le retrouverez à votre retour.';
  * en cours. « Aucune capture perdue » est l'une des trois promesses mesurables du
  * produit — la perdre en changeant d'onglet la rendait fausse.
  */
-export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => void {
+export function montrerCapturer(racine: HTMLElement, reglages: Reglages, dicterAussitot = false): () => void {
   const enregistreur = new Enregistreur();
   let etat: Etat = 'REPOS';
   /** Ce que la transcription en arrière-plan a reconnu jusqu'ici, par capture. */
@@ -65,6 +77,7 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
   let debutMs = 0;
   let chrono: number | undefined;
   let modeEcrit = false;
+  let triAutomatique = reglages.triAutomatique;
   /**
    * Ce que la prochaine capture est, au-delà d'une capture : une note de reprise
    * (« Je m'arrête là ») ou la liste du soir. Armé par un geste, désarmé par la capture
@@ -73,13 +86,13 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
   let intention: Intention = 'ORDINAIRE';
 
   const minuterie = el('span', { class: 'minuterie chiffres', texte: '0:00' });
-  const etiquette = el('span', { class: 'bouton-capture__texte', texte: 'Maintenir' });
+  const etiquette = el('span', { class: 'bouton-capture__texte', texte: 'Parler' });
   const bouton = el(
     'button',
     {
       class: 'bouton-capture',
       type: 'button',
-      'aria-label': 'Maintenir pour capturer à la voix',
+      'aria-label': 'Parler : un appui pour commencer, un appui pour terminer',
     },
     el('span', { class: 'bouton-capture__anneau', 'aria-hidden': 'true' }),
     etiquette,
@@ -405,7 +418,7 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
       etat === 'ECHEC' ? 'echec' : etat === 'CONFIRME' ? 'succes' : 'neutre';
     message.textContent = texte;
     etiquette.textContent =
-      etat === 'ENREGISTRE' ? 'Relâcher' : etat === 'ECRITURE' ? 'Écriture…' : 'Maintenir';
+      etat === 'ENREGISTRE' ? 'Terminer' : etat === 'ECRITURE' ? 'Écriture…' : 'Parler';
     if (texte) annoncer(texte);
   }
 
@@ -432,15 +445,17 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
       }
       throw erreur;
     }
+    triAutomatique = (await lireReglages()).triAutomatique;
+    const compris = parCapture(await listerElements());
     vider(journal);
     // Les trois dernières, sans compteur ni retard affiché : la preuve que rien
     // ne se perd, pas un tableau de bord de sa propre culpabilité.
     for (const capture of captures.slice(0, 3)) {
-      journal.append(ligneJournal(capture));
+      journal.append(ligneJournal(capture, compris.get(capture.id) ?? []));
     }
   }
 
-  function ligneJournal(capture: Capture): HTMLElement {
+  function ligneJournal(capture: Capture, elements: ElementStocke[]): HTMLElement {
     const heure = new Date(capture.creeLe).toLocaleTimeString('fr-FR', {
       hour: '2-digit',
       minute: '2-digit',
@@ -450,6 +465,38 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
       { class: 'journal__ligne', 'data-capture': capture.id, 'data-etat': etatJournal(capture) },
       el('span', { class: 'journal__heure chiffres', texte: heure }),
       el('span', { class: 'journal__texte', texte: apercuJournal(capture) }),
+      ...elements.map(ligneComprise),
+    );
+  }
+
+  /**
+   * Ce qui a été compris de la note, là où l'on vient de la dicter : « À faire · demain ·
+   * Souma ». C'est ce qui permet de la lâcher sans aller vérifier ailleurs.
+   */
+  function ligneComprise(e: ElementStocke): HTMLElement | null {
+    if (e.verdict === 'EN_ATTENTE' && triAutomatique && aSuivre(e.type)) {
+      return el(
+        'p',
+        { class: 'compris compris--doute' },
+        el('a', { href: '#revue', texte: 'Un doute : à vérifier' }),
+      );
+    }
+    if (!e.rangeLe || e.verdict !== 'ACCEPTE') return null;
+    return el(
+      'p',
+      { class: 'compris' },
+      el('span', { class: 'compris__quoi', texte: `✓ ${resume(e, aujourdhui())}` }),
+      el('button', {
+        class: 'compris__corriger',
+        type: 'button',
+        texte: 'Pas juste',
+        'aria-label': `Pas juste : ${e.texte}`,
+        onclick: () => {
+          void remettreEnQuestion(e.id).then(() => {
+            location.hash = '#revue';
+          });
+        },
+      }),
     );
   }
 
@@ -470,9 +517,9 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
     if (partiel) return `${partiel}…`;
     if (aTranscrire(capture)) return 'Audio conservé — transcription en cours…';
     if (capture.etatTranscription === 'INDISPONIBLE') {
-      return 'Audio conservé — ce navigateur ne peut pas transcrire ; à reprendre en Revue';
+      return 'Audio conservé — ce navigateur ne peut pas transcrire ; à reprendre dans « À vérifier »';
     }
-    return 'Audio conservé — rien reconnu ; à reprendre en Revue';
+    return 'Audio conservé — rien reconnu ; à reprendre dans « À vérifier »';
   }
 
   /**
@@ -482,6 +529,12 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
    * Reconstruire la liste ferait sauter le focus et clignoter l'écran à chaque
    * partiel, sur le seul écran où l'on doit pouvoir ne pas regarder.
    */
+  /** Montre ce qui a été compris, et confie au serveur les heures qui en découlent. */
+  async function apresAnalyse(): Promise<void> {
+    await rafraichirJournal();
+    await synchroniserCloche().catch(() => undefined);
+  }
+
   function transcrireEnArrierePlan(): void {
     void traiterFileTranscription(undefined, (captureId, partiel) => {
       avancement.set(captureId, partiel);
@@ -496,7 +549,11 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
       })
       .finally(() => {
         avancement.clear();
-        void rafraichirJournal();
+        void apresAnalyse();
+        // La seconde écoute passe derrière : le premier texte est déjà là.
+        void relireNotes().then((changees) => {
+          if (changees > 0) void apresAnalyse();
+        });
       });
   }
 
@@ -675,7 +732,7 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
       afficherEtat('CONFIRME', confirmationDe(faite));
       terminerIntention(faite);
       await rafraichirJournal();
-      void traiterFileAnalyse();
+      void traiterFileAnalyse().then(apresAnalyse);
       // Après l'écriture, jamais pendant : la capture ne doit rien attendre, et
       // surtout rien afficher qui détourne le regard tant qu'on écrit.
       void montrerPassePertinent(texte);
@@ -774,25 +831,49 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
 
   // ------------------------------------------------------------------ liaisons
 
+  /**
+   * Un appui commence, un appui termine ; rester appuyé marche aussi, et relâcher termine.
+   *
+   * Tenir un bouton pendant toute une phrase occupe la main, et un doigt qui glisse coupait
+   * la note. Au-delà de ce délai, l'appui est tenu : c'est le lever du doigt qui termine.
+   */
+  const APPUI_TENU_MS = 400;
+  let appuiA: number | null = null;
+
+  function appuyer(): void {
+    if (etat === 'ENREGISTRE') {
+      appuiA = null;
+      void relacher();
+      return;
+    }
+    appuiA = performance.now();
+    void demarrer();
+  }
+
+  function lever(): void {
+    if (appuiA !== null && performance.now() - appuiA >= APPUI_TENU_MS) void relacher();
+    appuiA = null;
+  }
+
   bouton.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     bouton.setPointerCapture(e.pointerId);
-    void demarrer();
+    appuyer();
   });
   for (const evenement of ['pointerup', 'pointercancel'] as const) {
-    bouton.addEventListener(evenement, () => void relacher());
+    bouton.addEventListener(evenement, lever);
   }
-  // Équivalent clavier : maintenir Espace ou Entrée, même geste, même règle.
+  // Équivalent clavier : Espace ou Entrée, même geste, même règle.
   bouton.addEventListener('keydown', (e) => {
     if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
       e.preventDefault();
-      void demarrer();
+      appuyer();
     }
   });
   bouton.addEventListener('keyup', (e) => {
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
-      void relacher();
+      lever();
     }
   });
 
@@ -825,7 +906,7 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
         retourImport.textContent =
           rendu.elements === 0
             ? 'Rien n’a pu être rattaché à une ligne du compte rendu. Il est gardé tel quel.'
-            : `${rendu.elements} élément(s) en Revue, à confirmer. Le compte rendu est gardé entier.`;
+            : `${rendu.elements} élément(s) dans « À vérifier ». Le compte rendu est gardé entier.`;
         annoncer(retourImport.textContent);
         await rafraichirJournal();
       } catch (erreur) {
@@ -875,18 +956,26 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
       el('p', {
         class: 'repli',
         texte:
-          "Ce navigateur ne peut pas transcrire sur l'appareil : l'audio est conservé, et chaque capture remontera en Revue, à écrire.",
+          "Ce navigateur ne peut pas transcrire sur l'appareil : l'audio est conservé, et chaque capture remontera dans « À vérifier », à écrire.",
       }),
     );
   }
+
+  const hoteCloche = el('div', { class: 'hote-cloche' });
+  /** Ce qui sert rarement, replié : deux choix visibles sous le micro, pas quatre. */
+  const plus = el(
+    'details',
+    { class: 'plus' },
+    el('summary', { class: 'plus__resume', texte: 'Plus' }),
+    el('div', { class: 'actions' }, boutonReprise, basculeImport),
+  );
 
   vider(racine);
   racine.append(
     el(
       'section',
       { class: 'ecran ecran--capture', 'aria-labelledby': 'titre-capture' },
-      el('h1', { id: 'titre-capture', class: 'ecran__titre', texte: 'Capturer' }),
-      el('p', { class: 'ecran__sous-titre', texte: 'Un geste. Rien à décider.' }),
+      el('h1', { id: 'titre-capture', class: 'visuellement-cache', texte: 'Dicter' }),
       bandeauRattachement,
       el('div', { class: 'zone-bouton' }, bouton, minuterie),
       apercu,
@@ -895,11 +984,13 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
       ...avertissements,
       invite,
       rappelPasse,
-      el('div', { class: 'actions' }, boutonReprise, basculeEcrite, boutonReunion, basculeImport),
+      el('div', { class: 'actions' }, basculeEcrite, boutonReunion),
+      hoteCloche,
+      plus,
       consigneMoment,
       blocEcrit,
       blocImport,
-      el('h2', { class: 'titre-section', texte: 'Dernières captures' }),
+      el('h2', { class: 'titre-section', texte: 'Vos dernières notes' }),
       journal,
     ),
   );
@@ -907,11 +998,14 @@ export function montrerCapturer(racine: HTMLElement, reglages: Reglages): () => 
   afficherEtat('REPOS');
   void rafraichirJournal();
   void proposerInviteDuSoir();
+  void proposerCloche(hoteCloche).catch(() => undefined);
   // Le micro est préparé à l'avance pour que l'appui suivant démarre sans attendre.
   void prechauffer();
   // Ce qui attendait une transcription — une capture faite juste avant de fermer
   // l'application, par exemple — repart dès qu'on revient sur cet écran.
   transcrireEnArrierePlan();
+  // Ouvert par le raccourci « Dicter » de l'écran d'accueil : toucher le raccourci est le geste.
+  if (dicterAussitot) void demarrer();
 
   // On termine l'enregistrement comme si le doigt s'était levé, plutôt que de le jeter
   // en silence : ce que l'utilisateur a dit est déjà dit, et le perdre parce qu'il a
