@@ -13,7 +13,8 @@ import { filtrerAncrageObjets, type PassageIncertain } from '../core/regles.ts';
 import { normaliser, repererEcheance } from './dates.ts';
 import type { RepereAudio } from '../audio/parole.ts';
 import { actionEnTete } from './formes.ts';
-import { decouper, type Passage } from './segments.ts';
+import type { Passage } from './segments.ts';
+import { passagesDe, sansMomentEnTete, titrer } from './titre.ts';
 import {
   AMORCES_ATTENTE,
   AMORCES_DECISION,
@@ -249,12 +250,6 @@ export function repererSphere(passage: string): ElementJson['sphere'] {
   return null;
 }
 
-/** Met une majuscule initiale sans toucher au reste du passage. */
-function presenter(texte: string): string {
-  const propre = texte.replace(/\s+/g, ' ').trim();
-  return propre.charAt(0).toUpperCase() + propre.slice(1);
-}
-
 function elementDe(
   passage: Passage,
   captureId: string,
@@ -263,7 +258,7 @@ function elementDe(
   longueurTotale: number,
   reperes: RepereAudio[] = [],
 ): ElementJson {
-  const { type, confiance: typeConfiance } = typerPassageAvecConfiance(passage.texte);
+  const { type, confiance: typeConfiance } = typerPassageAvecConfiance(sansMomentEnTete(passage.texte));
   const echeance = repererEcheance(passage.texte, aujourdhui);
   const poids = evaluerPoids(passage.texte);
   // Seul ce qui se fait a une durée : une information ou une idée n'occupe aucun créneau.
@@ -286,7 +281,7 @@ function elementDe(
     id: identifiant('el'),
     captureId,
     type,
-    texte: presenter(passage.texte),
+    texte: titrer(passage.texte, aujourdhui),
     debutCar: passage.debutCar,
     finCar: passage.finCar,
     debutMs: auProrata(passage.debutCar),
@@ -330,7 +325,7 @@ export function candidats(
   dureeMs: number | null = null,
   reperes: RepereAudio[] = [],
 ): ElementJson[] {
-  const passages = decouper(texte);
+  const passages = passagesDe(texte, aujourdhui);
   // « Merci », « d'accord » au fil d'une dictée : dits, mais rien à trancher. Seuls dans
   // leur capture, ils restent : une note ne disparaît pas sans rien laisser.
   const utiles = passages.filter((p) => !FORMULES_SANS_SUITE.test(normaliser(p.texte)));

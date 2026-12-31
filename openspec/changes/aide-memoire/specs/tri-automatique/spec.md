@@ -14,6 +14,21 @@ Un élément clair SHALL être rangé dès l'analyse, sans action de l'utilisate
 - **WHEN** une note dite le soir n'est analysée que le lendemain
 - **THEN** « demain » désigne le lendemain de la dictée
 
+### Requirement: L'action en titre
+Le titre d'un élément SHALL commencer par l'action quand la date la précède, le jour et l'heure étant affichés à côté. Une date que l'analyse n'a pas retenue SHALL rester dans le titre. Aucun mot étranger à la dictée ne SHALL y entrer, hors l'infinitif d'un verbe dit. Le passage source SHALL rester intact.
+
+#### Scenario: Date dite d'abord
+- **WHEN** l'utilisateur dicte « Demain à quinze heures appeler Souma »
+- **THEN** le titre est « Appeler Souma », pour demain à 15 h
+
+#### Scenario: Pause après la date
+- **WHEN** la dictée est écrite « Demain matin à neuf heures. Appeler la banque. »
+- **THEN** une seule tâche est créée, « Appeler la banque. », pour demain à 9 h
+
+#### Scenario: Date qui fait partie du sens
+- **WHEN** l'utilisateur dicte « La réunion de mardi est annulée »
+- **THEN** le titre garde « de mardi »
+
 ### Requirement: Doute dit et borné
 Un élément SHALL rester à vérifier quand une négation manque, quand son type est incertain, ou quand sa date, son interlocuteur ou une grande part de ses mots sont mal entendus. La raison SHALL être affichée.
 

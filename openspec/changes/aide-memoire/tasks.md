@@ -22,5 +22,9 @@
 - [x] 4.2 Prénoms de l'entourage
 - [x] 4.3 Modèle pris et contrôlé à la construction
 
+## 4 bis. Titres
+- [x] 4.4 L'action en titre, la date rendue à son action
+- [x] 4.5 Petits modèles de langue mesurés sur la même épreuve (`design.md`)
+
 ## 5. Vérification
 - [x] 5.1 Tests unitaires, `tests/aide-memoire.mjs`, intégration continue

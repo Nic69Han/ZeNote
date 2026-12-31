@@ -77,6 +77,7 @@ export const VERBES_ACTION = [
 export const VERBES_EN_TETE = (
   'dire annoncer expliquer confier monter démonter prévenir classer remercier informer inviter recontacter rendre renvoyer récupérer régler gérer avancer ' +
   'ajouter noter créer imprimer apporter amener installer réparer remplacer changer fixer poser discuter ' +
+  'sortir déposer passer aller chercher ranger nettoyer laver arroser emmener accompagner retirer poster emprunter ' +
   'parler regarder étudier contrôler résilier renouveler livrer facturer rembourser virer ouvrir fermer ' +
   'déplacer décaler repousser briefer débriefer suivre archiver compléter remplir proposer penser'
 ).split(' ');

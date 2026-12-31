@@ -20,7 +20,7 @@ const EN_LETTRES = [...UNITES, 'un'].sort((a, b) => b.length - a.length).join('|
 const MINUTES = Object.keys(DIZAINES).sort((a, b) => b.length - a.length).join('|').replace(/-/g, '[- ]');
 
 const HEURE = new RegExp(
-  `(?<!y )\\b(?:a|vers|avant|des|jusqu'a)\\s+(\\d{1,2}|${EN_LETTRES})\\s*(?:heures?|h|:)(?![a-z])` +
+  `(?:(?<!y )\\b(?:a|vers|avant|des|jusqu'a)|\\b(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain)(?: matin| soir| apres[- ]midi)?,?)\\s+(\\d{1,2}|${EN_LETTRES})\\s*(?:heures?|h|:)(?![a-z])` +
     `(?:\\s*(\\d{2})\\b|\\s+(et demie?|et quart|moins le quart|${MINUTES})\\b)?` +
     `(?:\\s+(du matin|de l'apres[- ]midi|du soir))?`,
 );

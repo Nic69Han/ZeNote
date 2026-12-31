@@ -31,3 +31,24 @@ Le gain est net au calme et presque nul dans le bruit. Le premier texte s'affich
 - Les fonctions planifiées de Netlify ne tournent que sur le site publié : sur un aperçu, seul l'essai sonne.
 - Certains téléphones retardent les notifications pour économiser la batterie.
 - iPhone : seulement si l'application est installée sur l'écran d'accueil.
+
+## Titres : des règles, pas un modèle de langue
+
+Même épreuve pour tous (24 notes dictées, processeur, une action par ligne, sans date ni mot ajouté) :
+
+| Modèle | Justes | Taille | Mémoire |
+|---|---|---|---|
+| Gemma 3 270M | 3 | 0,3 Go | 0,8 Go |
+| LFM2.5 350M | 7 | 0,3 Go | 0,6 Go |
+| LFM2.5 1,2B | 8 | 0,85 Go | 1,2 Go |
+| Qwen3.5 0,8B | 13 | 0,55 Go | 1,1 Go |
+| Gemma 3 1B | 14 | 0,86 Go | 1,3 Go |
+| Gemma 4 E2B | 19 | 2,8 Go | 5 Go |
+
+Les règles de `titre.ts` rendent 22 notes sur 24, avec une notation un peu moins sévère (une date en fin de
+titre leur est permise). Sur 20 phrases écrites après elles : règles 20, Gemma 4 E2B 15, dont des contresens
+(« La réunion de mardi est annulée » → « Annuler la réunion »). LFM3 1,7B, qui raisonne à voix haute, n'a pas
+pu être noté. Les phrases sont écrites par nous, pas dictées par l'utilisateur.
+
+Un modèle qui inverse un sens est pire qu'un titre maladroit. S'il en entre un plus tard, ce sera en option,
+sur un appareil qui peut le porter, pour proposer et jamais pour décider.
